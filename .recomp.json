@@ -1,0 +1,30 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Manhunt",
+  "wikidata": "Q853344",
+  "system": "Xbox",
+  "type": "recomp",
+  "status": "released",
+  "targets": [
+    "Windows"
+  ],
+  "toolchain": "XboxXBERecomp",
+  "approach": "The game's default.xbe recompiled to native code on the player's PC with XboxXBERecomp",
+  "original": {
+    "region": "Europe"
+  },
+  "launchers": [
+    {
+      "path": "recomplauncher.json"
+    }
+  ],
+  "help": [
+    "Playtesting and bug reports"
+  ],
+  "maintainers": [
+    {
+      "name": "meandmydawgcoco-collab",
+      "link": "https://github.com/meandmydawgcoco-collab"
+    }
+  ]
+}
