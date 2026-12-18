@@ -12,7 +12,7 @@
   ],
   "start": {
     "program": ["Manhunt.exe"],
-    "args": ["--game", "{input:game}"]
+    "args": ["--game={input:game}"]
   },
   "config": [
     {

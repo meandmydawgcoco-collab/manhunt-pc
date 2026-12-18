@@ -1,15 +1,15 @@
 diff --git a/runtime/app/game_files.cpp b/runtime/app/game_files.cpp
-index a7ddee4..ce589ad 100644
+index a7ddee4..0158fd0 100644
 --- a/runtime/app/game_files.cpp
 +++ b/runtime/app/game_files.cpp
 @@ -81,6 +81,18 @@ bool FindGame(GameFiles& game) {
              if (ext == L".iso" && e.is_regular_file(ec)) isos.push_back(e.path());
          }
      std::sort(isos.begin(), isos.end());
-+    // --game "<disc image>" on the command line: that image first, wherever it is
-+    if (const wchar_t* g = std::wcsstr(GetCommandLineW(), L"--game ")) {
-+        g += 7;
-+        while (*g == L' ') g++;
++    // --game="<disc image>" (or --game "<disc image>") on the command line: that image first, wherever it is
++    if (const wchar_t* g = std::wcsstr(GetCommandLineW(), L"--game")) {
++        g += 6;
++        while (*g == L' ' || *g == L'=') g++;
 +        std::wstring path;
 +        if (*g == L'"') {
 +            for (g++; *g && *g != L'"'; g++) path += *g;

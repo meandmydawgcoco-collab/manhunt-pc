@@ -18,7 +18,7 @@ Manhunt `.iso`, and press Play.
 
 **By hand:**
 1. Download the latest `Manhunt.zip` from [Releases](../../releases) and unzip it anywhere.
-2. Put your Manhunt `.iso` in the `assets` folder beside `Manhunt.exe` (or start `Manhunt.exe --game "path\to\your.iso"`).
+2. Put your Manhunt `.iso` in the `assets` folder beside `Manhunt.exe` (or start `Manhunt.exe --game="path\to\your.iso"`).
 3. Start `Manhunt.exe`. The very first start turns the game's code into a PC program, which takes a few minutes and
    only happens once. Press Enter when it says it is ready.
 

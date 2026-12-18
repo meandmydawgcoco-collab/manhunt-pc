@@ -43,7 +43,7 @@ written (month 0) indexed outside it and `strlen`ed null (`0x15C4F0`). Hook at `
 (`src/game/save_date.cpp`): a day or month out of range jumps to `0x15C5E2`, the game's own dashes path.
 
 ### `--game` (SDK patch 0002)
-`--game "<image>"` mounts a disc image from anywhere, so RecompLauncher can pass the player's file.
+`--game="<image>"` (or `--game "<image>"`) mounts a disc image from anywhere, so RecompLauncher can pass the player's file.
 
 ## HD texture packs
 The runtime replaces a texture when `textures\replacement` has an image named `WxH_<key>_*.dds`, where key is
