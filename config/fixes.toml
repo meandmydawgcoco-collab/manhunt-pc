@@ -1,0 +1,25 @@
+# Manhunt (Europe, title 0x54540019, XDK 5849): what xbe_symbols cannot find in default.xbe, found by hand.
+# build.bat writes config\game.toml with xbe_symbols, then cmake\merge_fixes.cmake puts these into it on every
+# build: a key replaces the line of the same name in its section, the hooks are added once. Addresses only: no code
+# or data of the game is here. Each value names the instruction that proves it.
+
+[data]
+# the D3D8 library is link time code generated, its globals have no signature
+D3D_DeferredTextureState = 0x29B900  # SetTextureStageState 0x28B27C stores [stage * 32 + type]
+D3D_DirtyFlags = 0x29DFC0            # SetTextureStageState 0x28B265 ors 1 << stage into it, 0x28B2A6 ors 0x480F
+D3D_RenderState = 0x29DFC8           # simple SetRenderState 0x28AFD0 (state < 0x5C, encode table 0x2CF6E8) stores [state] at 0x28AFED
+D3D_Streams = 0x29EF98               # the vertex format setup 0x294B67 reads [n * 12] (stride), 0x294C0F the buffer at +8
+D3D_FvfShader = 0x29EE80             # the device init 0x296E4A stores it as the current vertex shader (device + 0x794)
+
+[abi]
+# argument locations of LTCG library functions, from xbe_symbols' notes on how each reads its arguments
+CDevice_KickOff = ["stack"]          # reads no register, pops 4
+D3DResource_IsBusy = ["eax"]         # reads eax, pops 0
+D3D_InternalRelease = ["esi"]        # reads esi, pops 0
+
+# a save's date with no real month (not filled in yet) shows the game's own "-- --- ----" instead of reading a month
+# name that is not there (src/game/save_date.cpp)
+[[hook]]
+at = 0x15C50D
+call = "SaveDateUnset"
+on_true = 0x15C5E2

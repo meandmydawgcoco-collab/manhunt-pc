@@ -1,0 +1,43 @@
+# build
+/out/
+/build/
+*.zip
+*.pdb
+*.exe
+*.dll
+*.lib
+*.obj
+*.o
+
+# recompiled code, derived from the game
+/generated/
+
+# the player's own game files and anything taken from them (never commit)
+/assets/
+*.iso
+*.xiso
+*.xbe
+*.bin
+*.key
+
+# texture packs, converted or not, and texture dumps
+/textures/
+*.txd
+*.dds
+
+# runtime files
+settings.toml
+/logs/
+/hdd/
+/CrashDumps/
+/captures/
+*.dmp
+*.log
+
+# editors
+.vs/
+.vscode/
+.idea/
+
+# Local temporary folder
+.local

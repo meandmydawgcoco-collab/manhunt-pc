@@ -1,0 +1,121 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Manhunt PC (Xbox)",
+  "repo": "meandmydawgcoco-collab/manhunt-pc",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your own Manhunt Xbox disc image (Europe, .iso). The first start turns the game's code into a PC program, once, in a few minutes.",
+      "formats": [{ "type": "file", "extensions": ["iso"] }]
+    }
+  ],
+  "start": {
+    "program": ["Manhunt.exe"],
+    "args": ["--game", "{input:game}"]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "toml",
+      "file": [{ "path": "{install}/settings.toml" }],
+      "new": { "display_mode": "\"borderless\"", "fps_cap": "60" }
+    }
+  ],
+  "settings": [
+    {
+      "id": "display", "label": "Display Mode", "group": "Graphics",
+      "choices": [
+        { "label": "Borderless", "set": { "display_mode": "\"borderless\"" } },
+        { "label": "Fullscreen", "set": { "display_mode": "\"fullscreen\"" } },
+        { "label": "Windowed", "set": { "display_mode": "\"windowed\"" } }
+      ],
+      "defaults": { "display_mode": "\"borderless\"" }
+    },
+    {
+      "id": "render", "label": "Render Resolution", "group": "Graphics",
+      "help": "How sharp the 3D is drawn, as a share of the window's size.",
+      "choices": [
+        { "label": "50%", "set": { "render_percent": "50" } },
+        { "label": "100%", "set": { "render_percent": "100" } },
+        { "label": "150%", "set": { "render_percent": "150" } },
+        { "label": "200%", "set": { "render_percent": "200" } }
+      ],
+      "defaults": { "render_percent": "100" }
+    },
+    {
+      "id": "fps", "label": "Frame Rate Cap", "group": "Graphics",
+      "choices": [
+        { "label": "30", "set": { "fps_cap": "30" } },
+        { "label": "60", "set": { "fps_cap": "60" } },
+        { "label": "120", "set": { "fps_cap": "120" } },
+        { "label": "144", "set": { "fps_cap": "144" } }
+      ],
+      "defaults": { "fps_cap": "60" }
+    },
+    {
+      "id": "vsync", "label": "VSync", "group": "Graphics",
+      "choices": [
+        { "label": "On", "set": { "vsync": "true" } },
+        { "label": "Off", "set": { "vsync": "false" } }
+      ],
+      "defaults": { "vsync": "true" }
+    },
+    {
+      "id": "aniso", "label": "Anisotropic Filtering", "group": "Graphics",
+      "help": "Sharper textures on floors and walls seen at an angle.",
+      "choices": [
+        { "label": "Off", "set": { "anisotropic_filtering": "0" } },
+        { "label": "4x", "set": { "anisotropic_filtering": "4" } },
+        { "label": "8x", "set": { "anisotropic_filtering": "8" } },
+        { "label": "16x", "set": { "anisotropic_filtering": "16" } }
+      ],
+      "defaults": { "anisotropic_filtering": "0" }
+    },
+    {
+      "id": "renderer", "label": "Renderer", "group": "Graphics",
+      "choices": [
+        { "label": "Direct3D 12", "set": { "renderer": "\"d3d12\"" } },
+        { "label": "Direct3D 11", "set": { "renderer": "\"d3d11\"" } },
+        { "label": "Vulkan", "set": { "renderer": "\"vulkan\"" } }
+      ],
+      "defaults": { "renderer": "\"d3d12\"" }
+    },
+    {
+      "id": "hdr", "label": "HDR Output", "group": "Graphics",
+      "choices": [
+        { "label": "On", "set": { "hdr_output": "true" } },
+        { "label": "Off", "set": { "hdr_output": "false" } }
+      ],
+      "defaults": { "hdr_output": "true" }
+    },
+    {
+      "id": "textures", "label": "HD Texture Pack", "group": "Graphics",
+      "help": "Uses the textures in the textures\\replacement folder. Manhunt HD Pack.exe (in the install folder) fills it from a PC texture pack you have.",
+      "choices": [
+        { "label": "On", "set": { "custom_textures": "true" } },
+        { "label": "Off", "set": { "custom_textures": "false" } }
+      ],
+      "defaults": { "custom_textures": "true" }
+    },
+    {
+      "id": "audio", "label": "Audio Output", "group": "Audio",
+      "choices": [
+        { "label": "Automatic", "set": { "audio_output": "0" } },
+        { "label": "Stereo", "set": { "audio_output": "1" } },
+        { "label": "5.1 Surround", "set": { "audio_output": "2" } },
+        { "label": "Mono", "set": { "audio_output": "3" } }
+      ],
+      "defaults": { "audio_output": "0" }
+    }
+  ],
+  "saves": ["{install}/hdd"],
+  "folders": {
+    "logs": [{ "path": "{install}/logs" }],
+    "mods": [{ "path": "{install}/textures/replacement" }]
+  },
+  "actions": [
+    { "id": "logs", "label": "Open Logs Folder", "open": "logs" },
+    { "id": "mods", "label": "Open HD Textures Folder", "help": "Run Manhunt HD Pack.exe in the install folder to fill it from a PC Manhunt texture pack.", "open": "mods" }
+  ]
+}
