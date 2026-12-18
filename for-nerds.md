@@ -1,0 +1,59 @@
+# Manhunt PC: technical notes
+
+## The game
+- Manhunt, Xbox, Europe. XBE title id `0x54540019`, region mask `0x4`, version `0x2`, entry `0x1FE908`, every XDK
+  library 5849. `default.xbe` SHA-1 `15cbf961638eeb90404977f366519c800e5359c6`. All read from the XBE header.
+- Libraries: XAPILIB, D3D8 (LTCG), DSOUND, XMV, XVOICE, LIBC, XGRAPHCL, D3DX8. Audio is Miles Sound System
+  (its own MSSMIXER section), movies are XMV.
+- A redump image has the game partition at `0x18300000`; `tools/extract_xbe.ps1` and the runtime both find it.
+
+## Recompiler
+[XboxXBERecomp](https://github.com/TGP482/XboxXBERecomp), pinned in `CMakeLists.txt`. `xbe_symbols` matches the XDK
+libraries (`config/game.toml`), `xbe_recomp` turns the x86 code into C++ in 64 partitions. Release builds ship the
+compiler instead of the code: the first start translates the player's own XBE into `Manhunt.dll`.
+
+## What needed work
+
+### D3D8 is link-time code generated
+`xbe_symbols` finds the functions but not the globals and three calling conventions. Found by disassembly
+(`config/fixes.toml`, merged into `game.toml` by `tools/merge_fixes.ps1` on every build):
+
+| Name | Value | Proof |
+| --- | --- | --- |
+| `D3D_DeferredTextureState` | `0x29B900` | SetTextureStageState `0x28B27C` stores `[stage*32+type]` |
+| `D3D_DirtyFlags` | `0x29DFC0` | ORs at `0x28B265` and `0x28B2A6` |
+| `D3D_RenderState` | `0x29DFC8` | simple SetRenderState `0x28AFD0` (state < 0x5C, encode table `0x2CF6E8`), store at `0x28AFED` |
+| `D3D_Streams` | `0x29EF98` | `[n*12]` stride at `0x294B67`, buffer at +8 at `0x294C0F` |
+| `D3D_FvfShader` | `0x29EE80` | device init `0x296E4A` stores it at device+`0x794` |
+| `CDevice_KickOff` | stack | |
+| `D3DResource_IsBusy` | eax | |
+| `D3D_InternalRelease` | esi | |
+
+Without `D3D_FvfShader` the first draw read guest address 4 (`0x293AD0`, device+0x794 null).
+
+### `push ds` / `push es` (SDK patch 0001)
+Zydis reports a segment register push with the register's 16 bit width, so the generated code pushed 2 bytes, while
+the matching `pop` takes 4 in 32 bit code. Miles' plug-in loader (`0x21FF07`) saves `ds`/`es` around a call; the
+stack ended up 2 bytes off and `esi` came back as garbage, crashing with a write to `0x414` in `0xD7EE0`. The patch
+emits a 4 byte push. It changed 330 pushes in this game. `cmake/apply_sdk_patches.cmake` applies it idempotently.
+
+### Saves screen
+The save list formats each save's date as `dd mmm yyyy` with a month name table; a slot whose date was never
+written (month 0) indexed outside it and `strlen`ed null (`0x15C4F0`). Hook at `0x15C50D`
+(`src/game/save_date.cpp`): a day or month out of range jumps to `0x15C5E2`, the game's own dashes path.
+
+### `--game` (SDK patch 0002)
+`--game "<image>"` mounts a disc image from anywhere, so RecompLauncher can pass the player's file.
+
+## HD texture packs
+The runtime replaces a texture when `textures\replacement` has an image named `WxH_<key>_*.dds`, where key is
+`gpu::Hash(level0, Hash([format, w, h] as u32))`, then the 1024 byte palette for P8 (`runtime/gpu/shaders.cpp`;
+note the final `mix(seed ^ k0, n ^ k1)`). Formats are NV2A codes (DXT1 `0x0C`, DXT3 `0x0E`, DXT5 `0x0F`, P8 `0x0B`,
+...). `Manhunt HD Pack.exe` (`tools/hdpack/hdpack.cpp`) reads the Xbox RenderWare TXDs (platform 5) from the image,
+pairs each with the PC TXD of the same place (platform 8/9: `modelsXBOX.txd`/`modelspc.txd`, `MAIN_EX`/`main_ep`, the
+Xbox `levels/global/pictures` with the PC `pictures`), and writes the PC texture with all its mipmaps under the Xbox
+texture's key. Checked against a texture dump of the first level: 278 of the 282 textures in use matched (the rest
+are drawn by the game at run time).
+
+## Testing
+`MANHUNT_INPUT="10:ENTER,12:SPACE"` presses keys at given seconds (`src/app/keyboard.cpp`), for scripted runs.

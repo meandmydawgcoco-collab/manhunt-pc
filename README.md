@@ -87,6 +87,8 @@ Files:
 - `tools/hdpack/`: Manhunt HD Pack.exe. `tools/extract_xbe.ps1`: copies `default.xbe` out of a disc image.
 - `sdk-patches/`: fixes to XboxXBERecomp, applied by CMake.
 
+The technical details are in [for-nerds.md](for-nerds.md).
+
 ## Credits
 
 - [XboxXBERecomp](https://github.com/TGP482/XboxXBERecomp) by TGP482 (MIT), which does the recompiling and runs the
