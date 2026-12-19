@@ -5,6 +5,10 @@ project(manhunt LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# the executables name their debug file by its file name only, so no folder of the PC that built them is inside
+if(WIN32)
+    add_link_options("LINKER:/PDBALTPATH:%_PDB%")
+endif()
 
 # the SDK: sdk/ here, two folders up inside the SDK's templates, a checkout beside this repository, else downloaded
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/sdk/cmake/XbeRecomp.cmake)

@@ -1,0 +1,302 @@
+diff --git a/runtime/gpu/backend_common.cpp b/runtime/gpu/backend_common.cpp
+index 8e5f543..e8fc2bc 100644
+--- a/runtime/gpu/backend_common.cpp
++++ b/runtime/gpu/backend_common.cpp
+@@ -219,6 +219,18 @@ double PerfMs(PerfClock::time_point t) {
+ Perf g_perf;
+ 
+ // F3 captures only with diag::CaptureDir set
++// Direct3D 11 binds only a depth view of the colour view's size, and a larger depth buffer was left unbound, which
++// drew whole scenes without a depth test: the top left of it, rt's size, is a depth target of its own
++bool DepthUnderTarget(const Surface& zs, const TargetBase* rt, uint32_t size[2]) {
++    if (!rt || !zs.header) return false;
++    uint32_t gw, gh;
++    SurfaceSize(zs, gw, gh);
++    if (gw < rt->gw || gh < rt->gh || (gw == rt->gw && gh == rt->gh)) return false;
++    size[0] = rt->gw;
++    size[1] = rt->gh;
++    return true;
++}
++
+ bool CaptureOn() {
+     if (diag::CaptureDir().empty()) LOG_FIRST(1, "capture: set XBE_CAPTURE_DIR");
+     return !diag::CaptureDir().empty();
+diff --git a/runtime/gpu/backend_common.h b/runtime/gpu/backend_common.h
+index 46ddec8..50ede18 100644
+--- a/runtime/gpu/backend_common.h
++++ b/runtime/gpu/backend_common.h
+@@ -236,6 +236,9 @@ constexpr int kRampBlue = 512;
+ 
+ // diagnostics
+ bool CaptureOn();  // F3 captures only with diag::CaptureDir set
++// the guest size a depth surface is drawn at under colour target rt, in size: true when a depth buffer larger than rt
++// (Manhunt's 640x576 under 640x480 colour) is drawn at rt's size, as the console tests depth only where it draws
++bool DepthUnderTarget(const Surface& zs, const TargetBase* rt, uint32_t size[2]);
+ void LogPerf();    // once a second with diag::Perf
+ 
+ // guest values
+diff --git a/runtime/gpu/d3d11.cpp b/runtime/gpu/d3d11.cpp
+index 8702c2b..06730bc 100644
+--- a/runtime/gpu/d3d11.cpp
++++ b/runtime/gpu/d3d11.cpp
+@@ -273,7 +273,8 @@ private:
+     // targets
+     uint64_t SizedTargetKey(uint32_t data, bool depth, uint32_t gw, uint32_t gh) const;
+     Target* FindTarget(const Surface& s, bool depth);
+-    Target* EnsureTarget(const Surface& s, bool depth);
++    Target* EnsureTarget(const Surface& s, bool depth, const uint32_t* size = nullptr);
++    Target* EnsureDepth(const State& s, const Target* rt);
+     bool CreateTargetResource(Target& t);
+     bool CreateTargetViews(Target& t);
+     void UpdateTargetUsed(uint32_t data);
+@@ -787,13 +788,17 @@ Target* D3D11Backend::FindTarget(const Surface& s, bool depth) {
+     return &it->second;
+ }
+ 
+-// the surface's target, made again at its size when that changed
+-Target* D3D11Backend::EnsureTarget(const Surface& s, bool depth) {
++// the surface's target, made again at its size (or size, given) when that changed
++Target* D3D11Backend::EnsureTarget(const Surface& s, bool depth, const uint32_t* size) {
+     if (!s.header) return nullptr;
+     uint32_t data = mem::VirtualFromPhysical(s.data);
+     uint32_t gw;
+     uint32_t gh;
+     SurfaceSize(s, gw, gh);
++    if (size) {
++        gw = size[0];
++        gh = size[1];
++    }
+     uint64_t key = SizedTargetKey(data, depth, gw, gh);
+     UpdateTargetUsed(data);
+     auto it = targets_.find(key);
+@@ -816,6 +821,12 @@ Target* D3D11Backend::EnsureTarget(const Surface& s, bool depth) {
+     return &ref;
+ }
+ 
++// the depth target drawn with colour target rt: the depth surface's, at rt's size when the buffer is larger
++Target* D3D11Backend::EnsureDepth(const State& s, const Target* rt) {
++    uint32_t size[2];
++    return EnsureTarget(s.zs, true, DepthUnderTarget(s.zs, rt, size) ? size : nullptr);
++}
++
+ // the host texture of a new target, at render scale
+ bool D3D11Backend::CreateTargetResource(Target& t) {
+     t.w = std::max(1u, uint32_t(std::lround(t.gw * scale_)));
+@@ -950,7 +961,7 @@ bool D3D11Backend::DepthCopy(const State& s) {
+ 
+ bool D3D11Backend::BindTargets(const State& s) {
+     Target* rt = EnsureTarget(s.rt, false);
+-    Target* ds = s.rs[kRsZEnable] || s.rs[kRsStencilEnable] ? EnsureTarget(s.zs, true) : nullptr;
++    Target* ds = s.rs[kRsZEnable] || s.rs[kRsStencilEnable] ? EnsureDepth(s, rt) : nullptr;
+     if (rt && ds && (rt->w != ds->w || rt->h != ds->h)) ds = nullptr;
+     if (!rt && !ds) return false;
+     if (rt) {
+@@ -1711,7 +1722,7 @@ void D3D11Backend::Clear(const State& s, uint32_t count, const uint8_t* rects, u
+                 flags, color, z);
+     }
+     Target* rt = (flags & kClearTarget) ? EnsureTarget(s.rt, false) : nullptr;
+-    Target* ds = (flags & (kClearZ | kClearStencil)) ? EnsureTarget(s.zs, true) : nullptr;
++    Target* ds = (flags & (kClearZ | kClearStencil)) ? EnsureDepth(s, rt ? rt : FindTarget(s.rt, false)) : nullptr;
+     std::vector<RECT> rs;
+     ClearArgs c{.count = count, .rects = rects, .flags = flags, .color = color, .z = z, .stencil = stencil};
+     for (Target* t : {rt, ds}) {
+diff --git a/runtime/gpu/d3d12.cpp b/runtime/gpu/d3d12.cpp
+index d62c479..7e648c1 100644
+--- a/runtime/gpu/d3d12.cpp
++++ b/runtime/gpu/d3d12.cpp
+@@ -378,9 +378,10 @@ private:
+         bool sized;  // the entry is there at the surface's size
+     };
+     Target* FindTarget(const Surface& s, bool depth);
+-    Target* EnsureTarget(const Surface& s, bool depth);
++    Target* EnsureTarget(const Surface& s, bool depth, const uint32_t* size = nullptr);
++    Target* EnsureDepth(const State& s, const Target* rt);
+     // EnsureTarget's steps, in call order
+-    TargetSlot FindTargetSlot(const Surface& s, bool depth, uint64_t alt);
++    TargetSlot FindTargetSlot(const Surface& s, bool depth, uint64_t alt, const uint32_t* size = nullptr);
+     uint64_t SizedTargetKey(uint32_t data, bool depth, uint32_t gw, uint32_t gh) const;
+     bool TargetStale(uint32_t data) const;
+     void ReleaseTarget(std::unordered_map<uint64_t, Target>::iterator it);
+@@ -889,10 +890,15 @@ uint64_t D3D12Backend::SizedTargetKey(uint32_t data, bool depth, uint32_t gw, ui
+ }
+ 
+ // alt: the extension's bits of the key
+-D3D12Backend::TargetSlot D3D12Backend::FindTargetSlot(const Surface& s, bool depth, uint64_t alt) {
++D3D12Backend::TargetSlot D3D12Backend::FindTargetSlot(const Surface& s, bool depth, uint64_t alt,
++                                                      const uint32_t* size) {
+     TargetSlot slot;
+     slot.data = mem::VirtualFromPhysical(s.data);
+     SurfaceSize(s, slot.gw, slot.gh);
++    if (size) {
++        slot.gw = size[0];
++        slot.gh = size[1];
++    }
+     slot.key = SizedTargetKey(slot.data, depth, slot.gw, slot.gh) | alt;
+     slot.it = targets_.find(slot.key);
+     slot.sized = slot.it != targets_.end() && slot.it->second.gw == slot.gw && slot.it->second.gh == slot.gh;
+@@ -910,12 +916,12 @@ Target* D3D12Backend::FindTarget(const Surface& s, bool depth) {
+     return &slot.it->second;
+ }
+ 
+-// the surface's target, made again at its size when that changed
+-Target* D3D12Backend::EnsureTarget(const Surface& s, bool depth) {
++// the surface's target, made again at its size (or size, given) when that changed
++Target* D3D12Backend::EnsureTarget(const Surface& s, bool depth, const uint32_t* size) {
+     if (!s.header) return nullptr;
+     uint64_t alt = 0;
+     if (ext_ && !ext_->TargetKey(s, depth, alt)) return nullptr;
+-    TargetSlot slot = FindTargetSlot(s, depth, alt);
++    TargetSlot slot = FindTargetSlot(s, depth, alt, size);
+     UpdateTargetUsed(slot.data);
+     if (slot.sized) return &slot.it->second;
+     if (slot.it != targets_.end()) ReleaseTarget(slot.it);
+@@ -936,6 +942,12 @@ Target* D3D12Backend::EnsureTarget(const Surface& s, bool depth) {
+     return &ref;
+ }
+ 
++// the depth target drawn with colour target rt: the depth surface's, at rt's size when the buffer is larger
++Target* D3D12Backend::EnsureDepth(const State& s, const Target* rt) {
++    uint32_t size[2];
++    return EnsureTarget(s.zs, true, DepthUnderTarget(s.zs, rt, size) ? size : nullptr);
++}
++
+ void D3D12Backend::UpdateTargetUsed(uint32_t data) {
+     for (const UsedTarget& u : recent_used_) {
+         if (u.data == data && u.frame == frame_) return;
+@@ -946,7 +958,7 @@ void D3D12Backend::UpdateTargetUsed(uint32_t data) {
+ 
+ bool D3D12Backend::BindTargets(const State& s) {
+     Target* rt = EnsureTarget(s.rt, false);
+-    Target* ds = s.rs[kRsZEnable] || s.rs[kRsStencilEnable] ? EnsureTarget(s.zs, true) : nullptr;
++    Target* ds = s.rs[kRsZEnable] || s.rs[kRsStencilEnable] ? EnsureDepth(s, rt) : nullptr;
+     if (rt && ds && (rt->w != ds->w || rt->h != ds->h)) ds = nullptr;
+     if (!rt && !ds) return false;
+     if (rt) {
+@@ -2135,7 +2147,7 @@ void D3D12Backend::Clear(const State& s, uint32_t count, const uint8_t* rects, u
+                 flags, color, z);
+     }
+     Target* rt = (flags & kClearTarget) ? EnsureTarget(s.rt, false) : nullptr;
+-    Target* ds = (flags & (kClearZ | kClearStencil)) ? EnsureTarget(s.zs, true) : nullptr;
++    Target* ds = (flags & (kClearZ | kClearStencil)) ? EnsureDepth(s, rt ? rt : FindTarget(s.rt, false)) : nullptr;
+     uint32_t gw;
+     uint32_t gh;
+     SurfaceSize(rt ? s.rt : s.zs, gw, gh);
+diff --git a/runtime/gpu/vulkan.cpp b/runtime/gpu/vulkan.cpp
+index fe3c904..2581c37 100644
+--- a/runtime/gpu/vulkan.cpp
++++ b/runtime/gpu/vulkan.cpp
+@@ -608,7 +608,8 @@ private:
+     // targets
+     uint64_t SizedTargetKey(uint32_t data, bool depth, uint32_t gw, uint32_t gh) const;
+     Target* FindTarget(const Surface& s, bool depth);
+-    Target* EnsureTarget(const Surface& s, bool depth);
++    Target* EnsureTarget(const Surface& s, bool depth, const uint32_t* size = nullptr);
++    Target* EnsureDepth(const State& s, const Target* rt);
+     void ReleaseTarget(std::unordered_map<uint64_t, Target>::iterator it);
+     bool CreateTargetResource(Target& t);
+     void ClearWhole(Image& img, bool depth);
+@@ -1801,13 +1802,17 @@ Target* VulkanBackend::FindTarget(const Surface& s, bool depth) {
+     return &it->second;
+ }
+ 
+-// the surface's target, made again at its size when that changed
+-Target* VulkanBackend::EnsureTarget(const Surface& s, bool depth) {
++// the surface's target, made again at its size (or size, given) when that changed
++Target* VulkanBackend::EnsureTarget(const Surface& s, bool depth, const uint32_t* size) {
+     if (!s.header) return nullptr;
+     uint32_t data = mem::VirtualFromPhysical(s.data);
+     uint32_t gw;
+     uint32_t gh;
+     SurfaceSize(s, gw, gh);
++    if (size) {
++        gw = size[0];
++        gh = size[1];
++    }
+     uint64_t key = SizedTargetKey(data, depth, gw, gh);
+     UpdateTargetUsed(data);
+     auto it = targets_.find(key);
+@@ -1827,6 +1832,12 @@ Target* VulkanBackend::EnsureTarget(const Surface& s, bool depth) {
+     return &ref;
+ }
+ 
++// the depth target drawn with colour target rt: the depth surface's, at rt's size when the buffer is larger
++Target* VulkanBackend::EnsureDepth(const State& s, const Target* rt) {
++    uint32_t size[2];
++    return EnsureTarget(s.zs, true, DepthUnderTarget(s.zs, rt, size) ? size : nullptr);
++}
++
+ // a resized target goes, after the instance drawing to it
+ void VulkanBackend::ReleaseTarget(std::unordered_map<uint64_t, Target>::iterator it) {
+     Target& t = it->second;
+@@ -1976,7 +1987,7 @@ bool VulkanBackend::DepthCopy(const State& s) {
+ 
+ bool VulkanBackend::BindTargets(const State& s) {
+     Target* rt = EnsureTarget(s.rt, false);
+-    Target* ds = s.rs[kRsZEnable] || s.rs[kRsStencilEnable] ? EnsureTarget(s.zs, true) : nullptr;
++    Target* ds = s.rs[kRsZEnable] || s.rs[kRsStencilEnable] ? EnsureDepth(s, rt) : nullptr;
+     if (rt && ds && (rt->w != ds->w || rt->h != ds->h)) ds = nullptr;
+     if (!rt && !ds) return false;
+     if (rt) {
+@@ -2728,7 +2739,7 @@ void VulkanBackend::Clear(const State& s, uint32_t count, const uint8_t* rects,
+                 flags, color, z);
+     }
+     Target* rt = (flags & kClearTarget) ? EnsureTarget(s.rt, false) : nullptr;
+-    Target* ds = (flags & (kClearZ | kClearStencil)) ? EnsureTarget(s.zs, true) : nullptr;
++    Target* ds = (flags & (kClearZ | kClearStencil)) ? EnsureDepth(s, rt ? rt : FindTarget(s.rt, false)) : nullptr;
+     std::vector<RECT> rs;
+     ClearArgs c{.count = count, .rects = rects, .flags = flags, .color = color, .z = z, .stencil = stencil};
+     for (Target* t : {rt, ds}) {
+diff --git a/runtime/xdk/d3d8.cpp b/runtime/xdk/d3d8.cpp
+index 1a264e1..6b344cf 100644
+--- a/runtime/xdk/d3d8.cpp
++++ b/runtime/xdk/d3d8.cpp
+@@ -1420,8 +1420,29 @@ bool ApplyProgramStart(uint32_t m, uint32_t v) {
+     return true;
+ }
+ 
++// Vertex program instructions a title's own LoadVertexShader pushes (Manhunt: its library's Load functions are
++// link time code generated, so not hooked, and RenderWare's skinned characters drew with an empty program): a load
++// slot, then four dwords per instruction from it on, as the console's program memory takes them
++constexpr uint32_t kProgramLoad = 0x1E9C;
++constexpr uint32_t kProgramData = 0x0B00;
++constexpr uint32_t kProgramDataEnd = 0x0B80;
++uint32_t g_program_load = 0;
++
++// a program load or data method stores into the program memory; false for any other method
++bool ApplyProgramLoad(uint32_t m, uint32_t v) {
++    if (m == kProgramLoad) {
++        g_program_load = v;
++        return true;
++    }
++    if (m < kProgramData || m >= kProgramDataEnd) return false;
++    uint32_t dword = (m - kProgramData) / 4 % kInstructionDwords;
++    if (g_program_load < kProgramSlots) g_program_memory[g_program_load * kInstructionDwords + dword] = v;
++    if (dword == kInstructionDwords - 1) g_program_load++;
++    return true;
++}
++
+ // reads the commands pushed since the last call: vertex data between a begin and an end is drawn, visibility tests
+-// are run, constants and program starts are stored, the rest is skipped
++// are run, constants, program instructions and program starts are stored, the rest is skipped
+ void Walk(uint32_t end) {
+     if (!g_walk || end < g_walk || end > g_scratch_push + g_scratch_size) return;
+     for (uint32_t p = g_walk; p + 4 <= end;) {
+@@ -1433,7 +1454,7 @@ void Walk(uint32_t end) {
+             uint32_t m = head & 0x40000000 ? method : method + i * 4;
+             uint32_t v = R32(p);
+             ApplyVisibilityMethod(m, v);
+-            if (!ApplyConstant(m, v) && !ApplyProgramStart(m, v)) ApplyImmediate(m, v);
++            if (!ApplyConstant(m, v) && !ApplyProgramLoad(m, v) && !ApplyProgramStart(m, v)) ApplyImmediate(m, v);
+         }
+     }
+     g_walk = end;
+@@ -1498,7 +1519,8 @@ static void RunCommands(uint32_t begin, uint32_t end) {
+                 ApplyImmediate(m, v);
+             } else if ((m >= kArrayOffsets && m < kArrayFormatsEnd) || (m >= kArrayDraws && m < kInlineArray)) {
+                 LOG_FIRST(16, "d3d: pushed commands draw from vertex arrays (method %04X), which is not run", m);
+-            } else if (!ApplyConstant(m, v) && !ApplyImmediate(m, v) && m >> 2 < g_state.simple.size()) {
++            } else if (!ApplyConstant(m, v) && !ApplyProgramLoad(m, v) && !ApplyImmediate(m, v) &&
++                       m >> 2 < g_state.simple.size()) {
+                 SetSimple(m, v);
+             }
+         }
