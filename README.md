@@ -1,5 +1,11 @@
 # Manhunt PC (Xbox)
 
+> [!WARNING]
+> **NEVER run random, untrusted PowerShell scripts from strangers.** Not from issues, comments, Discord or videos.
+> A command like `iex (irm ...)` downloads and runs a program from someone else's site, and can take over your PC.
+> This project never asks you to paste one: the only PowerShell it uses is in its own files and releases.
+> If a comment tells you to run one, don't, and report it.
+
 An unofficial native Windows port of the original Xbox version of **Manhunt** (2003), made by recompiling the game's
 Xbox code into a PC program with [XboxXBERecomp](https://github.com/TGP482/XboxXBERecomp). It runs at 60 fps, in a
 window or full screen, at any resolution, and can use HD texture packs.
