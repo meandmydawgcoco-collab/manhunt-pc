@@ -1,0 +1,63 @@
+diff --git a/runtime/xdk/d3d8.cpp b/runtime/xdk/d3d8.cpp
+index b88a4fa..b60c4c3 100644
+--- a/runtime/xdk/d3d8.cpp
++++ b/runtime/xdk/d3d8.cpp
+@@ -10,6 +10,7 @@
+ 
+ #include <algorithm>
+ #include <atomic>
++#include <bit>
+ #include <chrono>
+ #include <cwchar>
+ #include <iterator>
+@@ -1304,6 +1305,38 @@ void ApplyVisibilityMethod(uint32_t m, uint32_t v) {
+     if (m == gpu::kMGetReport) g_backend->GetReport(mem::VirtualFromPhysical(v & kReportAddressMask));
+ }
+ 
++// the open primitive in screen space: its slots as vertices of an XYZRHW format, which the draw knows from the handle
++void DrawPretransformed(uint32_t prim, uint32_t count) {
++    constexpr uint32_t kDiffuse = 3, kSpecular = 4, kTexture = 9;  // slots
++    uint32_t textures = 0, fvf = 0x4;                              // D3DFVF_XYZRHW
++    for (uint32_t i = 0; i < 4; i++)
++        if (g_im_mask >> (kTexture + i) & 1) textures = i + 1;
++    if (g_im_mask >> kDiffuse & 1) fvf |= 0x40;
++    if (g_im_mask >> kSpecular & 1) fvf |= 0x80;
++    fvf |= textures << 8;
++    for (uint32_t i = 0; i < textures; i++) fvf |= 2u << (16 + i * 2);  // D3DFVF_TEXCOORDSIZE4
++    static std::vector<uint32_t> packed;
++    packed.clear();
++    auto put = [](const float* a) {
++        for (int c = 0; c < 4; c++) packed.push_back(std::bit_cast<uint32_t>(a[c]));
++    };
++    auto color = [](const float* a) {  // r g b a to D3DCOLOR
++        auto b = [&](int c) { return uint32_t(std::clamp(a[c], 0.0f, 1.0f) * 255 + 0.5f); };
++        packed.push_back(b(3) << 24 | b(0) << 16 | b(1) << 8 | b(2));
++    };
++    for (uint32_t v = 0; v < count; v++) {
++        const float* a = &g_im_vertices[v * 64];
++        put(a);
++        if (fvf & 0x40) color(a + kDiffuse * 4);
++        if (fvf & 0x80) color(a + kSpecular * 4);
++        for (uint32_t i = 0; i < textures; i++) put(a + (kTexture + i) * 4);
++    }
++    uint32_t handle = g_state.vs_handle;
++    g_state.vs_handle = fvf;
++    DrawUp(prim, count, packed.data(), uint32_t(packed.size() / count * 4));
++    g_state.vs_handle = handle;
++}
++
+ // draws the open primitive: the slots it wrote are FLOAT4 inputs of the bound program, or of the fixed pipeline
+ void EndPrimitive() {
+     struct Made {
+@@ -1315,7 +1348,10 @@ void EndPrimitive() {
+     uint32_t prim = g_im_prim, count = uint32_t(g_im_vertices.size() / 64), handle = g_state.vs_handle;
+     g_im_prim = 0;
+     if (!prim || !count) return;
+-    if (!(handle & 1) && (handle & 0xE) == 4) LOG_FIRST(1, "d3d: pretransformed immediate mode vertices are not supported");
++    if (!(handle & 1) && (handle & 0xE) == 4) {
++        DrawPretransformed(prim, count);
++        return;
++    }
+     auto bound = g_state.vs, from = handle & 1 ? bound : nullptr;
+     Made& m = made[{from.get(), g_im_mask}];
+     if (!m.vs) {

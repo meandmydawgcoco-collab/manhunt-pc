@@ -70,6 +70,8 @@ With the HD Remaster pack it replaces 2,350 of the game's textures.
 - **Saves screen:** a save slot with no date yet crashed the save list; it now shows the game's own empty date.
 - **Graphics:** the game's Direct3D library is optimised in a way the symbol finder cannot see into; the five values
   it needs were found by hand (`config/fixes.toml`, each with the instruction that proves it).
+- **Text:** menu lines and other texts lost their first letters, as the game wrote the next text over one not drawn yet.
+- **Videos:** the intro and the game's other videos showed one flat colour in place of the picture.
 - Keyboard and mouse support, and starting from a disc image anywhere (`--game`).
 
 ## Request a feature

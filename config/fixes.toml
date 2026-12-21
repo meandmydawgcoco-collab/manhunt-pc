@@ -3,6 +3,16 @@
 # build: a key replaces the line of the same name in its section, the hooks are added once. Addresses only: no code
 # or data of the game is here. Each value names the instruction that proves it.
 
+[symbols]
+# 0x2926B0 waits with BlockOnTime (calls at 0x2926EE, 0x292727, 0x292735) and returns nothing: it is BlockOnResource, which
+# the signatures take for IsBusy. As IsBusy it never waited, so text whose vertex buffer the game refilled lost letters.
+D3DResource_IsBusy = 0
+D3D_BlockOnResource = 0x2926B0
+# 0x290460 pushes 0x17FC with its argument (0x290485), 0x2904A0 the same with 0 (0x2904BC): unknown, a primitive was drawn
+# only at the next call the host replaces, with the texture and shader of the draw after it (videos, fades)
+D3DDevice_Begin = 0x290460
+D3DDevice_End = 0x2904A0
+
 [data]
 # the D3D8 library is link time code generated, its globals have no signature
 D3D_DeferredTextureState = 0x29B900  # SetTextureStageState 0x28B27C stores [stage * 32 + type]
@@ -14,7 +24,7 @@ D3D_FvfShader = 0x29EE80             # the device init 0x296E4A stores it as the
 [abi]
 # argument locations of LTCG library functions, from xbe_symbols' notes on how each reads its arguments
 CDevice_KickOff = ["stack"]          # reads no register, pops 4
-D3DResource_IsBusy = ["eax"]         # reads eax, pops 0
+D3D_BlockOnResource = ["eax"]        # reads eax, pops 0
 D3D_InternalRelease = ["esi"]        # reads esi, pops 0
 
 # a save's date with no real month (not filled in yet) shows the game's own "-- --- ----" instead of reading a month

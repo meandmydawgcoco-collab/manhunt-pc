@@ -26,7 +26,7 @@ compiler instead of the code: the first start translates the player's own XBE in
 | `D3D_Streams` | `0x29EF98` | `[n*12]` stride at `0x294B67`, buffer at +8 at `0x294C0F` |
 | `D3D_FvfShader` | `0x29EE80` | device init `0x296E4A` stores it at device+`0x794` |
 | `CDevice_KickOff` | stack | |
-| `D3DResource_IsBusy` | eax | |
+| `D3D_BlockOnResource` | eax | the signatures take it for `D3DResource_IsBusy` |
 | `D3D_InternalRelease` | esi | |
 
 Without `D3D_FvfShader` the first draw read guest address 4 (`0x293AD0`, device+0x794 null).
@@ -44,6 +44,18 @@ written (month 0) indexed outside it and `strlen`ed null (`0x15C4F0`). Hook at `
 
 ### `--game` (SDK patch 0002)
 `--game="<image>"` (or `--game "<image>"`) mounts a disc image from anywhere, so RecompLauncher can pass the player's file.
+
+### Lost letters (SDK patch 0004)
+RenderWare keeps its own pool of vertex buffers (`0x1F1040`): it takes one whose reference bits and lock stamp (header + 8)
+say the GPU is done with it, asking `IsFencePending`. The library stamps a buffer as `SetStreamSource` unbinds it
+(`0x28EDBD`); the host's replacement did not, so every buffer looked free and a text's vertices were overwritten by a later
+one before the render thread read them ("SELECT SCENE" kept the 24 vertices past "SETTINGS"' 48: "CENE"). The patch stamps
+it with the current fence. `0x2926B0` is also `BlockOnResource`, not `IsBusy`: it waits and returns nothing.
+
+### Videos (SDK patch 0005)
+Video frames are YUY2 textures drawn between `Begin` (`0x290460`) and `End` (`0x2904A0`), which the symbol finder missed: the
+quad was only drawn at the next replaced call, with that draw's texture and shader. With both named it draws in place; the
+patch adds immediate mode in screen space (FVF 0x104, XYZRHW), which the SDK did not support.
 
 ## HD texture packs
 The runtime replaces a texture when `textures\replacement` has an image named `WxH_<key>_*.dds`, where key is

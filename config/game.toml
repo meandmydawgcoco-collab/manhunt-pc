@@ -57,7 +57,7 @@ crt_pow                                              = 0x204D4C
 crt_sin                                              = 0
 crt_sqrt                                             = 0
 crt_tan                                              = 0
-D3D_BlockOnResource                                  = 0
+D3D_BlockOnResource = 0x2926B0
 D3D_BlockOnTime                                      = 0x292200
 D3D_InitDefaultState                                 = 0
 D3D_InternalAddRef                                   = 0
@@ -65,7 +65,7 @@ D3D_InternalRelease                                  = 0x2905F0
 D3D_KickOffAndWaitForIdle                            = 0
 D3D_MakeRequestedSpace                               = 0x2923B0
 D3D_SetFence                                         = 0x291F20
-D3DDevice_Begin                                      = 0
+D3DDevice_Begin = 0x290460
 D3DDevice_BeginPush                                  = 0
 D3DDevice_BlockOnFence                               = 0
 D3DDevice_BlockUntilVerticalBlank                    = 0x28E590
@@ -79,7 +79,7 @@ D3DDevice_DrawIndexedVertices                        = 0x290070
 D3DDevice_DrawVertices                               = 0x28FFA0
 D3DDevice_DrawVerticesUP                             = 0x28FDF0
 D3DDevice_EnableOverlay                              = 0x28FCD0
-D3DDevice_End                                        = 0
+D3DDevice_End = 0x2904A0
 D3DDevice_EndPush                                    = 0
 D3DDevice_FlushVertexCache                           = 0
 D3DDevice_GetBackBuffer2                             = 0
@@ -159,7 +159,7 @@ D3DDevice_SetViewport                                = 0x28DB40
 D3DDevice_Swap                                       = 0x28CB80
 D3DDevice_SwitchTexture                              = 0
 D3DResource_BlockUntilNotBusy                        = 0x2907A0
-D3DResource_IsBusy                                   = 0x2926B0
+D3DResource_IsBusy = 0
 Direct3D_CreateDevice                                = 0x292AF0
 DirectSoundCreate                                    = 0x225757
 DirectSoundCreateBuffer                              = 0
@@ -278,8 +278,8 @@ XPP_MemoryUnitType          = 0
 D3D_FvfShader = 0x29EE80             # the device init 0x296E4A stores it as the current vertex shader (device + 0x794)
 [abi]
 CDevice_KickOff = ["stack"]          # reads no register, pops 4
-D3DResource_IsBusy = ["eax"]         # reads eax, pops 0
 D3D_InternalRelease = ["esi"]        # reads esi, pops 0
+D3D_BlockOnResource = ["eax"]        # reads eax, pops 0
 
 # --- from config/fixes.toml ---
 [[hook]]

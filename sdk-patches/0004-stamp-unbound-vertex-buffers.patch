@@ -1,0 +1,14 @@
+diff --git a/runtime/xdk/d3d8.cpp b/runtime/xdk/d3d8.cpp
+index 6b344cf..b88a4fa 100644
+--- a/runtime/xdk/d3d8.cpp
++++ b/runtime/xdk/d3d8.cpp
+@@ -884,6 +884,9 @@ HLE_STDCALL(D3DDevice_SetStreamSource, 3) {
+     if (!same) AddRef(ctx, vb);
+     W32(kStreams + n * kStreamSize + XDK_Stream_Stride, stride);
+     W32(kStreams + n * kStreamSize + XDK_Stream_Buffer, vb);
++    // the library stamps a buffer it unbinds with the device's time: a title that keeps its own pool of buffers
++    // (RenderWare) takes one for free while its stamp is 0, and writes over draws not yet taken
++    if (!same && old && g_backend) W32(old + 8, g_backend->Fence());
+     if (!same) Release(ctx, old);
+     g_state.streams[n] = {vb, stride};
+     return 0;
