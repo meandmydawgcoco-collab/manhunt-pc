@@ -68,6 +68,14 @@ both sides (fades, film grain, tape noise) is left alone. Videos (XYZRHW) are al
 off instead of narrowing them. Lamp glows keep the depth test on, so they are not touched. The render scale grows with the
 width, or the 640 pixel wide frame would be stretched.
 
+### Item glow and character shadows (`config/fixes.toml`, SDK patch 0008)
+
+RenderWare draws small 3D effects (under 8 KB of vertices, no indices) by writing them into the push buffer between
+`D3DDevice_BeginPush` (`0x292790`) and `D3DDevice_EndPush` (`0x2927F0`). Neither had a signature match, so the glow around
+items (`0x13E8A0` queues it, `0x142780` draws it) and the shadows of characters never appeared. Named, the SDK runs them.
+The shadow picture then had a line on two sides: the XDK moves 2D positions by 0.53125 pixels, which the console rounds to
+0.5 and Direct3D 12 does not, so the first row and column were missed. Patch 0008 pulls exactly that position to 0.
+
 ### Palettes (`config/fixes.toml`, SDK patch 0006)
 
 The Controls page draws its text with a palette (P8) font. `D3DDevice_SetPalette` (`0x28E470`) had no signature match, so

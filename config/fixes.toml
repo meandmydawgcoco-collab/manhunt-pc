@@ -15,6 +15,11 @@ D3DDevice_End = 0x2904A0
 # 0x28E470 stores its second argument in the device's palettes [stage] (0x28E4B3) and pushes 0x1B20 (0x28E4ED): unknown, every
 # palette texture took its colours from whatever palette was there (the Controls page's text was nearly black)
 D3DDevice_SetPalette = 0x28E470
+# 0x292790 hands out room in the push buffer for its argument in dwords (0x2927AD, calls MakeRequestedSpace at 0x2927D9),
+# 0x2927F0 stores its argument as the write position (0x2927FA): unknown, small 3D effects drawn with inline vertices
+# (0x1FB7F8 to 0x1FB8AA: the glow around items, character shadows) were never drawn
+D3DDevice_BeginPush = 0x292790
+D3DDevice_EndPush = 0x2927F0
 
 [data]
 # the D3D8 library is link time code generated, its globals have no signature

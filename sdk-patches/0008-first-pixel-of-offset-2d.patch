@@ -1,0 +1,15 @@
+diff --git a/runtime/gpu/shaders.cpp b/runtime/gpu/shaders.cpp
+index 36e5d1d..f4255df 100644
+--- a/runtime/gpu/shaders.cpp
++++ b/runtime/gpu/shaders.cpp
+@@ -233,6 +233,10 @@ const char* kVsEpilogue = R"(
+     // of the far edges on D3D12's, which upscaled leaves the last host columns and rows undrawn
+     // surf.w set: a point, which stays put since pulled out it would leave the target
+     if (surf.w == 0 && abs(p.x - (surf.x - 0.5)) < 1e-3) p.x = surf.x;
++    // a program that carries the XDK's 0.53125 pixel offset puts 0 past the first pixel's centre here; the console
++    // rounds to 1/16 of a pixel and draws that pixel (else a line stays on two sides: Manhunt's shadows)
++    if (surf.w == 0 && p.x == 0.53125) p.x = 0;
++    if (surf.w == 0 && p.y == 0.53125) p.y = 0;
+     if (surf.w == 0 && abs(p.y - (surf.y - 0.5)) < 1e-3) p.y = surf.y;
+     q.x = p.x * 2 / surf.x - 1;
+     q.y = 1 - p.y * 2 / surf.y;
