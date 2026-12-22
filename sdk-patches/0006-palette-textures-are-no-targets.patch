@@ -1,0 +1,51 @@
+diff --git a/runtime/gpu/d3d11.cpp b/runtime/gpu/d3d11.cpp
+index 06730bc..061e381 100644
+--- a/runtime/gpu/d3d11.cpp
++++ b/runtime/gpu/d3d11.cpp
+@@ -1015,9 +1015,9 @@ ID3D11ShaderResourceView* D3D11Backend::BindTexture(const State& s, int stage, D
+     const FormatInfo& fi = Format(d.format);
+     info.kind = TextureKind(d);
+     info.rect = d.linear;
+-    // rendered by the GPU: sample the target itself; DXT data loaded over a target's memory is not it
++    // rendered by the GPU: sample the target itself; DXT or palette data loaded over a target's memory is not it
+     auto tit = targets_.find(SizedTargetKey(d.data, fi.depth, d.width, d.height));
+-    if (tit != targets_.end() && !d.cube && d.depth == 1 && !fi.compressed) {
++    if (tit != targets_.end() && !d.cube && d.depth == 1 && !fi.compressed && d.format != 0x0B) {
+         return BindTargetTexture(s, stage, d, tit->second, stages);
+     }
+     return BindGuestTexture(s, stage, d, fi, stages);
+diff --git a/runtime/gpu/d3d12.cpp b/runtime/gpu/d3d12.cpp
+index 7e648c1..96e61be 100644
+--- a/runtime/gpu/d3d12.cpp
++++ b/runtime/gpu/d3d12.cpp
+@@ -1638,12 +1638,12 @@ ID3D12Resource* D3D12Backend::BindTexture(const State& s, int stage, DrawTexture
+     info.kind = TextureKind(d);
+     info.rect = d.linear;
+ 
+-    // rendered by the GPU: sample the target itself; DXT data loaded over a target's memory is not it
++    // rendered by the GPU: sample the target itself; DXT or palette data loaded over a target's memory is not it
+     uint64_t alt = 0;
+     bool box = true;
+     if (ext_) ext_->Sample(d.data, fi.depth, stage, alt, stages.k[stage], box);
+     auto tit = targets_.find(SizedTargetKey(d.data, fi.depth, d.width, d.height) | alt);
+-    if (tit != targets_.end() && !d.cube && d.depth == 1 && !fi.compressed) {
++    if (tit != targets_.end() && !d.cube && d.depth == 1 && !fi.compressed && d.format != 0x0B) {
+         return BindTargetTexture(s, stage, d, tit->second, box, stages);
+     }
+     return BindGuestTexture(s, stage, d, fi, stages);
+diff --git a/runtime/gpu/vulkan.cpp b/runtime/gpu/vulkan.cpp
+index 2581c37..5fd08a3 100644
+--- a/runtime/gpu/vulkan.cpp
++++ b/runtime/gpu/vulkan.cpp
+@@ -2038,9 +2038,9 @@ VkImageView VulkanBackend::BindTexture(const State& s, int stage, DrawTextures&
+     const FormatInfo& fi = Format(d.format);
+     info.kind = TextureKind(d);
+     info.rect = d.linear;
+-    // rendered by the GPU: sample the target itself; DXT data loaded over a target's memory is not it
++    // rendered by the GPU: sample the target itself; DXT or palette data loaded over a target's memory is not it
+     auto tit = targets_.find(SizedTargetKey(d.data, fi.depth, d.width, d.height));
+-    if (tit != targets_.end() && !d.cube && d.depth == 1 && !fi.compressed) {
++    if (tit != targets_.end() && !d.cube && d.depth == 1 && !fi.compressed && d.format != 0x0B) {
+         return BindTargetTexture(s, stage, d, tit->second, stages);
+     }
+     return BindGuestTexture(s, stage, d, fi, stages);

@@ -42,6 +42,25 @@ The save list formats each save's date as `dd mmm yyyy` with a month name table;
 written (month 0) indexed outside it and `strlen`ed null (`0x15C4F0`). Hook at `0x15C50D`
 (`src/game/save_date.cpp`): a day or month out of range jumps to `0x15C5E2`, the game's own dashes path.
 
+### Mouse look (`src/game/mouse_look.cpp`, `src/app/keyboard.cpp`)
+
+The player (`[0x301990]`, 0x1291D60 in the first level) has his heading at +0x340 in degrees and the camera's height at
++0x864 (-50 to 60). `0xFF060` is the game's own turn, with the flags that stop it (+0x3F8, +0x3F4, +0x3FC, bit 0x800 of
++0x338). His update reads the look stick at `0x17100F`, only while under control: a `[[hook]]` there adds the mouse to
+both, so nothing goes through the stick's curve or its dead zone. In the first person view (bit 0x40000 of +0x844) it adds
+to the stick (+0x4A0) instead.
+
+Sidestepping is the game's own "Dual thumbstick movement" (`0x2ECA7C`, copied by the player's update at `0x175885`): it is
+switched on while keyboard and mouse are in use, and the player's own choice is put back in menus and when a controller is
+picked up. No hook call for 250 ms means a menu, a cutscene or a video: the keys take their menu meaning and the pointer is
+let go.
+
+### Palettes (`config/fixes.toml`, SDK patch 0006)
+
+The Controls page draws its text with a palette (P8) font. `D3DDevice_SetPalette` (`0x28E470`) had no signature match, so
+palette textures used whatever palette was there; and its memory had been a render target before, which the SDK still showed
+in its place, as it already avoided for DXT textures.
+
 ### `--game` (SDK patch 0002)
 `--game="<image>"` (or `--game "<image>"`) mounts a disc image from anywhere, so RecompLauncher can pass the player's file.
 
@@ -68,4 +87,5 @@ texture's key. Checked against a texture dump of the first level: 278 of the 282
 are drawn by the game at run time).
 
 ## Testing
-`MANHUNT_INPUT="10:ENTER,12:SPACE"` presses keys at given seconds (`src/app/keyboard.cpp`), for scripted runs.
+`MANHUNT_INPUT="10:ENTER,12:SPACE"` presses keys at given seconds (`src/app/keyboard.cpp`), for scripted runs. `MANHUNT_LIVE=<file>` reads "KEYS lx ly rx ry mousex mousey" from a
+file at every poll, for playing a window that is not in front.

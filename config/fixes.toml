@@ -12,6 +12,9 @@ D3D_BlockOnResource = 0x2926B0
 # only at the next call the host replaces, with the texture and shader of the draw after it (videos, fades)
 D3DDevice_Begin = 0x290460
 D3DDevice_End = 0x2904A0
+# 0x28E470 stores its second argument in the device's palettes [stage] (0x28E4B3) and pushes 0x1B20 (0x28E4ED): unknown, every
+# palette texture took its colours from whatever palette was there (the Controls page's text was nearly black)
+D3DDevice_SetPalette = 0x28E470
 
 [data]
 # the D3D8 library is link time code generated, its globals have no signature
@@ -33,3 +36,8 @@ D3D_InternalRelease = ["esi"]        # reads esi, pops 0
 at = 0x15C50D
 call = "SaveDateUnset"
 on_true = 0x15C5E2
+
+# the player under control is about to read the look stick: the mouse turns him first (src/game/mouse_look.cpp)
+[[hook]]
+at = 0x17100F
+call = "PlayerLook"

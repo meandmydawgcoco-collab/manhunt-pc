@@ -29,27 +29,38 @@ Manhunt `.iso`, and press Play.
    only happens once. Press Enter when it says it is ready.
 
 Settings are in `settings.toml` beside the exe (display mode, resolution, frame rate cap, VSync, renderer, HDR,
-texture filtering, HD textures). **F10** opens the settings overlay in game. Saves are kept in the `hdd` folder.
+texture filtering, HD textures). Saves are kept in the `hdd` folder.
 
 ## Controls
 
-Xbox, PlayStation and Switch controllers work (plug in any time, with rumble). Keyboard and mouse also work:
+Xbox, PlayStation and Switch controllers work (plug in any time, with rumble).
 
-| Xbox pad | Keyboard / mouse |
-| --- | --- |
-| Left stick (move) | W A S D |
-| Right stick (look) | Arrow keys |
-| A | Space |
-| B | E |
-| X | R |
-| Y | F |
-| Right trigger (sprint) | Left mouse button |
-| Left trigger (lock on) | Right mouse button |
-| Left / right stick click | Shift / Ctrl |
-| Black / White | Z / C |
-| Start | Enter |
-| Back | Tab or Esc |
-| D-pad | 1 2 3 4 |
+**Keyboard and mouse** play like the PC version: the mouse turns you and looks up and down, A and D step sideways.
+
+| Key | What it does | Xbox pad |
+| --- | --- | --- |
+| Mouse | Turn, look up and down | Right stick |
+| W A S D | Walk, step left and right | Left stick |
+| Left mouse (or Space) | Quick attack, execute, shoot | A |
+| Middle mouse or R | Hard attack, reload | X |
+| Right mouse | Lock on, aim | Left trigger |
+| Shift | Sprint | Right trigger |
+| Ctrl | Walk softly (sneak) | Left stick, a little |
+| E | Use, pick up, wall | Y |
+| Q | Swap item (hold) | B |
+| V | Free aim, first person view | Right stick click |
+| C | Left stick click | Left stick click |
+| 1 2 3 4 | D-pad up, down, left, right (items, leaning) | D-pad |
+| Z / X | White / Black | White / Black |
+| Enter or Esc | Pause | Start |
+| Tab | Back | Back |
+
+In menus: arrow keys or W A S D to choose, Enter, Space or left mouse to confirm, Esc, Q or right mouse to go back.
+The game's hints still name the Xbox buttons. Mouse speed and inverting are in RecompLauncher, or `mouse_sensitivity`
+(percent) and `mouse_invert` in `settings.toml`.
+
+With a controller, the game's own Settings, Controls, **Type B** (Dual thumbstick movement) makes the left stick step
+sideways and the right one turn, like newer games.
 
 ## HD textures
 
@@ -72,7 +83,9 @@ With the HD Remaster pack it replaces 2,350 of the game's textures.
   it needs were found by hand (`config/fixes.toml`, each with the instruction that proves it).
 - **Text:** menu lines and other texts lost their first letters, as the game wrote the next text over one not drawn yet.
 - **Videos:** the intro and the game's other videos showed one flat colour in place of the picture.
-- Keyboard and mouse support, and starting from a disc image anywhere (`--game`).
+- **Colours:** textures with a palette took their colours from the wrong one, or showed something else that was in memory
+  before: the Controls page's text could not be read.
+- **Mouse look**, the PC version's keys, and starting from a disc image anywhere (`--game`).
 
 ## Request a feature
 

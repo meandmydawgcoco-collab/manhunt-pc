@@ -1,6 +1,8 @@
 #include "app/app.h"
 #include "core/input.h"
 
+#include "../app/mouse.h"
+
 void KeyboardPad(int port, input::Pad& pad);  // src/app/keyboard.cpp
 
 // what the runtime asks of the game; strings must be set, hooks may stay null
@@ -13,13 +15,13 @@ const app::GameInfo app::kGame = {
     .splash = L"splash",                  // optional splash.png or splash.bmp beside the exe
     .missing = L"Put the game in the assets folder: its disc image (.iso), or default.xbe with its folders beside it.",
     .images = {{"default.xbe", "Manhunt"}},  // each recompiled xbe and its exe, for title launches
-    .options = {},                        // game settings kept in the settings file
+    .options = {{"mouse_sensitivity", nullptr, &g_mouse_sensitivity}, {"mouse_invert", &g_mouse_invert, nullptr}},
     .load = nullptr,                      // reads more from the settings file's toml::table
     .save = nullptr,                      // writes more into it
     .init = nullptr,                      // after the settings load, before the window and boot
     .loaded = nullptr,                    // image in memory, before its entry point runs
-    .window = nullptr,                    // the game window is up
-    .message = nullptr,                   // window messages first; true takes one
+    .window = MouseWindow,                // the game window is up
+    .message = MouseMessage,              // window messages first; true takes one
     .ui = nullptr,                        // ImGui drawing each frame
     .pad = KeyboardPad,                        // changes a polled pad
     .rumble = nullptr,                    // changes a rumble before it is set

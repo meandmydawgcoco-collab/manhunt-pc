@@ -101,7 +101,7 @@ D3DDevice_SetGammaRamp                               = 0x28D560
 D3DDevice_SetIndices                                 = 0
 D3DDevice_SetLight                                   = 0x28DD90
 D3DDevice_SetMaterial                                = 0x28DD60
-D3DDevice_SetPalette                                 = 0
+D3DDevice_SetPalette = 0x28E470
 D3DDevice_SetPixelShader                             = 0x291710
 D3DDevice_SetPixelShaderConstant                     = 0x291920
 D3DDevice_SetRenderState_BackFillMode                = 0
@@ -286,3 +286,8 @@ D3D_BlockOnResource = ["eax"]        # reads eax, pops 0
 at = 0x15C50D
 call = "SaveDateUnset"
 on_true = 0x15C5E2
+
+# the player under control is about to read the look stick: the mouse turns him first (src/game/mouse_look.cpp)
+[[hook]]
+at = 0x17100F
+call = "PlayerLook"

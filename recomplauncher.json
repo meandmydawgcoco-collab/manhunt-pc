@@ -24,6 +24,29 @@
   ],
   "settings": [
     {
+      "id": "mouse", "label": "Mouse Speed", "group": "Controls",
+      "help": "How far the mouse turns the player.",
+      "choices": [
+        { "label": "25%", "set": { "mouse_sensitivity": "25" } },
+        { "label": "50%", "set": { "mouse_sensitivity": "50" } },
+        { "label": "75%", "set": { "mouse_sensitivity": "75" } },
+        { "label": "100%", "set": { "mouse_sensitivity": "100" } },
+        { "label": "150%", "set": { "mouse_sensitivity": "150" } },
+        { "label": "200%", "set": { "mouse_sensitivity": "200" } },
+        { "label": "300%", "set": { "mouse_sensitivity": "300" } }
+      ],
+      "defaults": { "mouse_sensitivity": "100" }
+    },
+    {
+      "id": "mouse_invert", "label": "Invert Mouse", "group": "Controls",
+      "help": "Moving the mouse up looks down.",
+      "choices": [
+        { "label": "Off", "set": { "mouse_invert": "false" } },
+        { "label": "On", "set": { "mouse_invert": "true" } }
+      ],
+      "defaults": { "mouse_invert": "false" }
+    },
+    {
       "id": "display", "label": "Display Mode", "group": "Graphics",
       "choices": [
         { "label": "Borderless", "set": { "display_mode": "\"borderless\"" } },
