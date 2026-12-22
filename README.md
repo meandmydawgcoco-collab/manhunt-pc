@@ -31,6 +31,15 @@ Manhunt `.iso`, and press Play.
 Settings are in `settings.toml` beside the exe (display mode, resolution, frame rate cap, VSync, renderer, HDR,
 texture filtering, HD textures). Saves are kept in the `hdd` folder.
 
+## Ultrawide and field of view
+
+Screens wider than 16:9 (21:9, 32:9) are filled: you see more of the level at the sides, not a stretched picture. The
+radar, health, text and menus keep their shape and stay in the middle, and videos have black bars. It is on by itself;
+`ultrawide = false` in `settings.toml` (or RecompLauncher) goes back to 16:9.
+
+`fov` is the field of view in percent of the game's own, 100 by default: 120 shows more all round, up to 160.
+A very wide picture takes more of the graphics card; lower Render Resolution if it does not hold 60 fps.
+
 ## Controls
 
 Xbox, PlayStation and Switch controllers work (plug in any time, with rumble).

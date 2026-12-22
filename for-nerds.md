@@ -55,6 +55,19 @@ switched on while keyboard and mouse are in use, and the player's own choice is 
 picked up. No hook call for 250 ms means a menu, a cutscene or a video: the keys take their menu meaning and the pointer is
 let go.
 
+### Ultrawide and field of view (`src/game/widescreen.cpp`, `src/app/wide.cpp`, SDK patch 0007)
+
+`0x18A660` gives the world's camera its view window each frame (`RwCameraSetViewWindow` is `0x1E80A0`): the camera's own
+size (`0x400480`, 0.70 x 0.547), plus what the game adds on a widescreen TV (`0x4004E8`, +0.04 x -0.06), over the zoom
+(`0x400478`). The hook at `0x18A6A9` changes what is added, so zooms and the game's culling follow.
+
+2D pictures go through RenderWare's own vertex program (position times c0 plus c1, no projection) with the depth test off.
+The patch draws those narrower around the middle. A vertex within 8 pixels of a side stays there, and a draw that reaches
+both sides (fades, film grain, tape noise) is left alone. Videos (XYZRHW) are always narrowed. The lock-on arrows
+(`0x1057B0`) are 2D but mark a place in the world: a hook moves them 100 screens to the right, which the shader takes back
+off instead of narrowing them. Lamp glows keep the depth test on, so they are not touched. The render scale grows with the
+width, or the 640 pixel wide frame would be stretched.
+
 ### Palettes (`config/fixes.toml`, SDK patch 0006)
 
 The Controls page draws its text with a palette (P8) font. `D3DDevice_SetPalette` (`0x28E470`) had no signature match, so

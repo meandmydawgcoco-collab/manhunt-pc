@@ -41,3 +41,17 @@ on_true = 0x15C5E2
 [[hook]]
 at = 0x17100F
 call = "PlayerLook"
+
+# the world's camera is about to take its view window: wider for screens wider than 16:9, and the field of view
+# (src/game/widescreen.cpp)
+[[hook]]
+at = 0x18A6A9
+call = "WorldView"
+
+# the lock-on arrows are 2D pictures at a place in the world: they go back over it (src/game/widescreen.cpp)
+[[hook]]
+at = 0x105CE2
+call = "LockOnArrow"
+[[hook]]
+at = 0x105F06
+call = "LockOnArrowDrawn"

@@ -67,6 +67,28 @@
       "defaults": { "render_percent": "100" }
     },
     {
+      "id": "ultrawide", "label": "Ultrawide", "group": "Graphics",
+      "help": "Fills screens wider than 16:9 and shows more of the level at the sides.",
+      "choices": [
+        { "label": "On", "set": { "ultrawide": "true" } },
+        { "label": "Off", "set": { "ultrawide": "false" } }
+      ],
+      "defaults": { "ultrawide": "true" }
+    },
+    {
+      "id": "fov", "label": "Field of View", "group": "Graphics",
+      "help": "How much you see around you, as a share of the game's own view.",
+      "choices": [
+        { "label": "90%", "set": { "fov": "90" } },
+        { "label": "100%", "set": { "fov": "100" } },
+        { "label": "110%", "set": { "fov": "110" } },
+        { "label": "120%", "set": { "fov": "120" } },
+        { "label": "130%", "set": { "fov": "130" } },
+        { "label": "150%", "set": { "fov": "150" } }
+      ],
+      "defaults": { "fov": "100" }
+    },
+    {
       "id": "fps", "label": "Frame Rate Cap", "group": "Graphics",
       "choices": [
         { "label": "30", "set": { "fps_cap": "30" } },

@@ -1,0 +1,154 @@
+diff --git a/runtime/app/app.h b/runtime/app/app.h
+index 5295a3a..a4a75ca 100644
+--- a/runtime/app/app.h
++++ b/runtime/app/app.h
+@@ -51,11 +51,14 @@ struct Mode {
+ };
+ Mode Desktop();
+ Mode Output();
++Mode CachedOutput();  // Output for every frame
+ float RenderScale(uint32_t guest_height);
+ // the output is 3:2 or wider: the console reports a widescreen TV and the frame is shown 16:9, else 4:3 as on a 4:3 TV
+ bool Widescreen();
+ // any thread: the shape the frame is shown at, GameInfo::frame_aspect, else the console's 16:9 or 4:3
+ float FrameAspect();
++// any thread: how much narrower 2D pictures are drawn to keep their shape in a frame wider than 16:9, 0 for not
++float ScreenSpaceNarrowing();
+ 
+ std::filesystem::path ExeDir();
+ // the game in assets (game_files.cpp): its folder and this executable's xbe, from the extracted files or a disc
+diff --git a/runtime/app/settings.cpp b/runtime/app/settings.cpp
+index 97de023..035c6f2 100644
+--- a/runtime/app/settings.cpp
++++ b/runtime/app/settings.cpp
+@@ -8,6 +8,7 @@
+ #include <windows.h>
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <fstream>
+ #include <mutex>
+ #include <sstream>
+@@ -182,8 +183,16 @@ float FrameAspect() {
+     return Widescreen() ? 16.0f / 9.0f : 4.0f / 3.0f;
+ }
+ 
++// for every draw: set once a frame, with the render scale
++std::atomic<float> g_narrowing{0.0f};
++float ScreenSpaceNarrowing() { return g_narrowing.load(std::memory_order_relaxed); }
++
+ float RenderScale(uint32_t guest_height) {
+     float h = CachedOutput().height * (Get().render_percent / 100.0f);
++    // a frame wider than 16:9 is drawn as much larger, or its sides would show stretched pixels
++    float wider = FrameAspect() / (16.0f / 9.0f);
++    g_narrowing.store(wider > 1.001f ? 1 / wider : 0.0f, std::memory_order_relaxed);
++    if (wider > 1.001f) h *= wider;
+     return guest_height ? std::max(h / guest_height, 0.1f) : 1.0f;
+ }
+ 
+diff --git a/runtime/gpu/backend_common.cpp b/runtime/gpu/backend_common.cpp
+index e8fc2bc..187a18a 100644
+--- a/runtime/gpu/backend_common.cpp
++++ b/runtime/gpu/backend_common.cpp
+@@ -36,6 +36,7 @@ constexpr uint32_t kCullCw = 0x900;          // D3DCULL_CW
+ 
+ // vertex shader cache key salts
+ constexpr uint64_t kDeclarationSalt = 0x10000;    // fixed function seed, above the 16 bit register mask
++constexpr int kVsConstantC0 = 96;                  // c0 in State::vsc
+ constexpr uint64_t kPretransformedSalt = 0x5A5A;  // screen space fixed function vertices, apart from untransformed
+ constexpr uint64_t kQuadSalt = 0xC3C30000;        // the QuadHlsl variant, apart from the plain shader
+ constexpr uint64_t kSpriteSalt = 0x3C3C0000;      // the SpriteSizeHlsl variant
+@@ -392,6 +393,25 @@ uint32_t SimpleState(const State& s, uint32_t method) {
+     return s.simple[method >> 2];
+ }
+ 
++// a 2D draw from one side of a 640 pixel wide frame to the other, in pieces too: an effect over all of it, no picture.
++// Its program scales by c0 and moves by c1, as RenderWare's 2D one does
++bool SideToSide(const State& s, const Assembled& a) {
++    const VertexElement& e = a.elements[0];
++    if (!(a.regs & 1) || a.vertex_count > 8192 || e.buffer >= a.buffer_count) return false;
++    if (e.format != DXGI_FORMAT_R32G32B32A32_FLOAT && e.format != DXGI_FORMAT_R32G32B32_FLOAT) return false;
++    const VertexBuffer& b = a.buffers[e.buffer];
++    bool left = false, right = false;
++    for (uint32_t v = 0; v < a.vertex_count && size_t(v) * b.stride + e.offset + 4 <= b.bytes; v++) {
++        float x;
++        std::memcpy(&x, b.src + size_t(v) * b.stride + e.offset, 4);
++        x = x * s.vsc[kVsConstantC0][0] + s.vsc[kVsConstantC0 + 1][0];
++        left |= x <= 8;
++        right |= x >= 632;
++        if (left && right) return true;
++    }
++    return false;
++}
++
+ DrawShaders ClassifyShaders(const State& s, const Assembled& a, uint32_t count) {
+     DrawShaders sh;
+     // a shader made from a declaration alone (no program) is the fixed function pipeline on those inputs
+@@ -402,6 +422,8 @@ DrawShaders ClassifyShaders(const State& s, const Assembled& a, uint32_t count)
+     sh.fixed_transform = !sh.prog && !a.pretransformed;
+     sh.sprite = points && sh.prog && s.rs[kRsPointSpriteEnable];
+     if (!sh.prog) sh.fk = MakeFixedKey(s);
++    sh.narrow = app::ScreenSpaceNarrowing() > 0 && !s.rs[kRsZEnable] && !points &&
++                (sh.prog ? !SideToSide(s, a) : a.pretransformed);
+     return sh;
+ }
+ 
+@@ -558,6 +580,7 @@ void FillLightConstants(const State& s, const FixedKey& fk, DrawConstants& c) {
+ // ReversedDepthHlsl's zparams: x the w buffer's scale (0 for a z buffer), y its far w, z the polygon offset in units of
+ // the clip w for a w buffer, of depth for a z buffer
+ void FillDepthConstants(const State& s, const DrawShaders& sh, const PsoKey& k, DrawConstants& c) {
++    c.zparams[3] = sh.narrow && c.surf[0] >= 640 ? app::ScreenSpaceNarrowing() : 0.0f;
+     bool offset = OffsetsPolygons(s, Topology(k.topo));
+     float units = offset ? Bits(SimpleState(s, kMDepthOffset)) : 0;
+     if (s.rs[kRsZEnable] != kZUseW) {
+diff --git a/runtime/gpu/backend_common.h b/runtime/gpu/backend_common.h
+index 50ede18..c682b4e 100644
+--- a/runtime/gpu/backend_common.h
++++ b/runtime/gpu/backend_common.h
+@@ -155,6 +155,7 @@ struct DrawShaders {
+     bool quad = false;
+     bool fixed_transform = false;  // fixed function on untransformed vertices: the shader reads matrices and lights
+     bool sprite = false;           // a program's points drawn as point sprites (SpriteHlsl)
++    bool narrow = false;           // a 2D picture that keeps its shape in a frame wider than 16:9
+     FixedKey fk;
+     uint64_t vkey = 0;
+     uint64_t vh = 0;
+diff --git a/runtime/gpu/shaders.cpp b/runtime/gpu/shaders.cpp
+index 2bd0667..36e5d1d 100644
+--- a/runtime/gpu/shaders.cpp
++++ b/runtime/gpu/shaders.cpp
+@@ -223,6 +223,12 @@ const char* kVsEpilogue = R"(
+     // w 0 is screen space; clamped to 2^-64 its clip coordinates near 1e-20 lose draws on AMD, w 1 draws the same
+     p.w = p.w == 0 ? 1 : magclamp(p.w);
+     precise float4 q;
++    // zparams.w: a frame wider than 16:9 keeps the shape of 2D pictures, which no dp4 projects, around its middle; what
++    // reaches a side still does. One that marks a place in the world comes 100 screens to the right and goes back there
++    if (zparams.w > 0 && all(clip_zv == 0) && all(clip_wv == 1)) {
++        if (p.x > 50 * surf.x) p.x -= 100 * surf.x;
++        else if (p.x > 8 && p.x < surf.x - 8) p.x = (p.x - surf.x / 2) * zparams.w + surf.x / 2;
++    }
+     // full screen passes drawn half a pixel up-left for the console's integer pixel centers stop half a pixel short
+     // of the far edges on D3D12's, which upscaled leaves the last host columns and rows undrawn
+     // surf.w set: a point, which stays put since pulled out it would leave the target
+@@ -837,6 +843,8 @@ std::string FixedVertexHlsl(uint16_t regs, bool pretransformed, uint64_t decode,
+         s += "    float4 rhw = " + v(0, "float4(0,0,0,1)") + ";\n";
+         s += "    float w = rhw.w == 0 ? 1 : 1 / rhw.w;\n";
+         s += "    oPos = float4(rhw.xy, rhw.z / surf.z, w);\n";
++        // zparams.w: a frame wider than 16:9 shows videos in their own shape
++        s += "    if (zparams.w > 0) { oPos.x = (oPos.x - surf.x / 2) * zparams.w + surf.x / 2; clip_zv = 2; }\n";
+     } else {
+         s += "    float4 ip = float4(" + v(0, "float4(0,0,0,1)") + ".xyz, 1);\n";
+         s += "    precise float4 cp = mul(ip, wvp);\n";
+diff --git a/runtime/gpu/shaders.h b/runtime/gpu/shaders.h
+index 08d9bff..956792b 100644
+--- a/runtime/gpu/shaders.h
++++ b/runtime/gpu/shaders.h
+@@ -104,7 +104,7 @@ struct DrawConstants {
+     float amb[4];        // D3DRS_AMBIENT
+     float lt[8][7][4];   // per light: diffuse, specular, ambient, position range, direction falloff, attenuation, cos theta/2 phi/2
+     float rtshift[4];    // per kTexTarget stage: host pixels its reads move along x and y, negative up and left
+-    float zparams[4];    // ReversedDepthHlsl: a w buffer's scale (0 for a z buffer), its far w, the polygon offset
++    float zparams[4];    // ReversedDepthHlsl: a w buffer's scale (0 for a z buffer), its far w, the polygon offset; 2D narrowing
+ };
+ 
+ }  // namespace gpu
