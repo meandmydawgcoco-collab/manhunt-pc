@@ -68,6 +68,10 @@ both sides (fades, film grain, tape noise) is left alone. Videos (XYZRHW) are al
 off instead of narrowing them. Lamp glows keep the depth test on, so they are not touched. The render scale grows with the
 width, or the 640 pixel wide frame would be stretched.
 
+The camcorder view of an execution is drawn into a 512x512 picture (`0x17D0E0`) that is stretched over the frame, which the
+patch does not touch: shadows use such pictures too. Hooks at the calls that write its text make "REC" and the time
+narrower, and one at `0x145BB5` does the same to the glow over it, or the numbers would run together.
+
 ### Item glow and character shadows (`config/fixes.toml`, SDK patch 0008)
 
 RenderWare draws small 3D effects (under 8 KB of vertices, no indices) by writing them into the push buffer between

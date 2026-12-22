@@ -60,3 +60,31 @@ call = "LockOnArrow"
 [[hook]]
 at = 0x105F06
 call = "LockOnArrowDrawn"
+
+# the camcorder text of an execution goes into a 512 pixel picture that is stretched over the screen
+# (src/game/widescreen.cpp): its box, the time, the colons, the red dot and REC
+[[hook]]
+at = 0x17D286
+call = "CamcorderBox"
+[[hook]]
+at = 0x17D2AB
+call = "CamcorderText"
+[[hook]]
+at = 0x17D2F6
+call = "CamcorderText"
+[[hook]]
+at = 0x17D32C
+call = "CamcorderText"
+[[hook]]
+at = 0x17D364
+call = "CamcorderText"
+[[hook]]
+at = 0x17D3B0
+call = "CamcorderBox"
+[[hook]]
+at = 0x17D3EA
+call = "CamcorderText"
+# and the glow over it, copies of the picture moved a little
+[[hook]]
+at = 0x145BB5
+call = "CamcorderGlow"

@@ -5,6 +5,7 @@
 #include "xdk/hle.h"
 
 #include "../app/wide.h"
+#include "app/app.h"
 
 namespace {
 template <class T>
@@ -35,3 +36,21 @@ void LockOnArrow(X86Context& ctx, uint8_t* base) {
     At<float>(base, ctx.esp + 0x5C) += 100;
 }
 void LockOnArrowDrawn(X86Context&, uint8_t* base) { At<uint32_t>(base, 0x3D824C) = g_clip; }
+
+// 0x17D286 to 0x17D3EA: "REC", the red dot and the time on the camcorder view. They are drawn into a 512x512 picture that is
+// then stretched over the whole frame, so the runtime leaves them alone: made narrower around the middle here. The first
+// arguments are x, y, width, height, from 0 to 1; a text has the string before them and its scale as the size
+static void Narrow(uint8_t* base, uint32_t x, uint32_t width) {
+    if (!KeepsShape()) return;
+    const float by = app::ScreenSpaceNarrowing();
+    At<float>(base, x) = (At<float>(base, x) - 0.5f) * by + 0.5f;
+    At<float>(base, width) *= by;
+}
+void CamcorderBox(X86Context& ctx, uint8_t* base) { Narrow(base, ctx.esp, ctx.esp + 8); }
+void CamcorderText(X86Context& ctx, uint8_t* base) { Narrow(base, ctx.esp + 4, ctx.esp + 12); }
+
+// 0x145BB5: [esp + 0x14] is how far across one of the glow's copies of that picture goes, read from a table just before. In
+// screens, so a wide frame would smear the text sideways until the numbers run together
+void CamcorderGlow(X86Context& ctx, uint8_t* base) {
+    if (KeepsShape()) At<float>(base, ctx.esp + 0x14) *= app::ScreenSpaceNarrowing();
+}
