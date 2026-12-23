@@ -114,3 +114,9 @@ are drawn by the game at run time).
 ## Testing
 `MANHUNT_INPUT="10:ENTER,12:SPACE"` presses keys at given seconds (`src/app/keyboard.cpp`), for scripted runs. `MANHUNT_LIVE=<file>` reads "KEYS lx ly rx ry mousex mousey" from a
 file at every poll, for playing a window that is not in front.
+
+### Yellow on the shirt (`sdk-patches/0009`)
+
+Cash is drawn twice: his own texture, then a layer of blood and dirt over it. At full health that layer is a clear 2x2 DXT1
+image. A 2x2 image fills only the corner of its 4x4 block, and the rest of the block holds yellow. The console never samples
+it, but a PC graphics card gets the whole block as a 4x4 image and showed it. The patch stretches the corner over the block.

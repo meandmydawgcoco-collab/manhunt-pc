@@ -38,6 +38,18 @@
       "defaults": { "mouse_sensitivity": "100" }
     },
     {
+      "id": "mouse_vertical", "label": "Mouse Speed Up/Down", "group": "Controls",
+      "help": "Up and down, as a share of Mouse Speed.",
+      "choices": [
+        { "label": "50%", "set": { "mouse_vertical": "50" } },
+        { "label": "75%", "set": { "mouse_vertical": "75" } },
+        { "label": "100%", "set": { "mouse_vertical": "100" } },
+        { "label": "150%", "set": { "mouse_vertical": "150" } },
+        { "label": "200%", "set": { "mouse_vertical": "200" } }
+      ],
+      "defaults": { "mouse_vertical": "100" }
+    },
+    {
       "id": "mouse_invert", "label": "Invert Mouse", "group": "Controls",
       "help": "Moving the mouse up looks down.",
       "choices": [

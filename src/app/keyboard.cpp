@@ -11,6 +11,7 @@
 //   Space          A                            Z, X           white, black
 //   1 2 3 4        d-pad up, down, left, right  arrow keys     right stick (look)
 //   Enter, Esc     Start (pause)                Tab            Back
+// F10, or Back and Start held together: the port's own menu (src/app/menu.cpp), with Quit.
 // Menus: arrow keys, W A S D or 1 2 3 4 choose; Enter, Space or left mouse is A, Esc, Q or right mouse is B.
 //
 // The mouse turns the player inside the game's own update (src/game/mouse_look.cpp calls MouseLook), and while keyboard and
@@ -34,10 +35,12 @@
 #include <vector>
 
 #include "core/input.h"
+#include "menu.h"
 #include "mouse.h"
 
 bool g_mouse_invert = false;
 uint32_t g_mouse_sensitivity = 100;  // percent
+uint32_t g_mouse_vertical = 100;     // percent of it, for up and down
 
 namespace {
 
@@ -94,19 +97,18 @@ constexpr double kDegreesPerCount = 0.06;  // at 100 percent
 std::atomic<int> g_dx{0}, g_dy{0};           // counts not used yet
 std::atomic<uint64_t> g_played{0};           // when the game last updated the player under control
 std::atomic<bool> g_captured{false};         // the pointer belongs to the game
+std::atomic<bool> g_hidden{false};           // the pointer is not shown over the window
+std::atomic<uint64_t> g_moved{0};            // when the mouse last moved
+constexpr uint64_t kPointerRest = 2000;      // ms after which a resting pointer hides in menus and videos
 std::atomic<bool> g_keys{false};             // keyboard and mouse were used last, not a controller
 bool g_forced = false;                       // kDualStick is ours, g_choice the player's own
 uint32_t g_choice = 0;
 
 bool Playing() { return GetTickCount64() - g_played.load() < 250; }
 
-bool OverlayOpen() {
-    std::lock_guard lock(app::UiLock());
-    return ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureMouse;
-}
-
-// the pointer stays in the window and hidden while the player is under control, and is free in menus and the overlay
-void Capture(bool on) {
+// while the player is under control the pointer stays in the window and hidden; in menus and videos, which it does nothing
+// for, it hides when it rests; over the port's own menu it always shows
+void Capture(bool on, bool hide) {
     HWND hwnd = HWND(app::Window());
     if (on) {
         RECT r;
@@ -114,10 +116,11 @@ void Capture(bool on) {
         MapWindowPoints(hwnd, nullptr, reinterpret_cast<POINT*>(&r), 2);
         ClipCursor(&r);
     }
-    if (g_captured.exchange(on) == on) return;
-    g_dx = 0, g_dy = 0;
-    if (!on) ClipCursor(nullptr);
-    PostMessageW(hwnd, WM_SETCURSOR, WPARAM(hwnd), MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
+    if (g_captured.exchange(on) != on) {
+        g_dx = 0, g_dy = 0;
+        if (!on) ClipCursor(nullptr);
+    }
+    if (g_hidden.exchange(hide) != hide) PostMessageW(hwnd, WM_SETCURSOR, WPARAM(hwnd), MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
 }
 
 bool Focused() {
@@ -198,22 +201,34 @@ Live ReadLive() {
 void MouseWindow(void* hwnd) {
     RAWINPUTDEVICE mouse{1, 2, 0, HWND(hwnd)};
     RegisterRawInputDevices(&mouse, 1, sizeof(mouse));
+    // ImGui answers WM_SETCURSOR before MouseMessage gets it, with its arrow, so the pointer never hid
+    std::lock_guard lock(app::UiLock());
+    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
 }
 
-bool MouseMessage(void*, uint32_t msg, uintptr_t, intptr_t lp, intptr_t* result) {
-    if (msg == WM_SETCURSOR && g_captured && LOWORD(lp) == HTCLIENT) {
-        SetCursor(nullptr);
+bool MouseMessage(void*, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result) {
+    // F10 alone is a system key: Windows would wait for a menu bar's letter after it
+    if ((msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && wp == VK_F10) {
+        if (!(lp & (1 << 30))) ToggleMenu();  // not again while held
+        *result = 0;
+        return true;
+    }
+    if (msg == WM_SETCURSOR && LOWORD(lp) == HTCLIENT) {
+        SetCursor(g_hidden ? nullptr : LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)));  // the arrow
         *result = TRUE;
         return true;
     }
-    if (msg == WM_INPUT && g_captured) {
+    if (msg == WM_INPUT) {
         RAWINPUT in;
         UINT size = sizeof(in);
         if (GetRawInputData(HRAWINPUT(lp), RID_INPUT, &in, &size, sizeof(RAWINPUTHEADER)) != UINT(-1) &&
             in.header.dwType == RIM_TYPEMOUSE && !(in.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) {
-            g_dx += in.data.mouse.lLastX;
-            g_dy += in.data.mouse.lLastY;
-            if (in.data.mouse.lLastX || in.data.mouse.lLastY) g_keys = true;
+            if (in.data.mouse.lLastX || in.data.mouse.lLastY) g_moved = GetTickCount64();
+            if (g_captured) {
+                g_dx += in.data.mouse.lLastX;
+                g_dy += in.data.mouse.lLastY;
+                if (in.data.mouse.lLastX || in.data.mouse.lLastY) g_keys = true;
+            }
         }
     }
     return false;  // the default handling cleans up
@@ -228,18 +243,25 @@ MouseTurn MouseLook() {
     }
     double k = kDegreesPerCount * g_mouse_sensitivity / 100.0;
     int dx = g_dx.exchange(0), dy = g_dy.exchange(0);
-    return {float(dx * k), float((g_mouse_invert ? -dy : dy) * k)};
+    return {float(dx * k), float((g_mouse_invert ? -dy : dy) * k * g_mouse_vertical / 100.0)};
 }
 
 void KeyboardPad(int port, input::Pad& p) {
     if (port != 0) return;
     bool play = Playing(), focused = Focused();
+    // Back and Start held together for half a second, on a controller, open and close the port's menu
+    static uint64_t both = 0;
+    constexpr uint16_t kBoth = kStart | kBack;
+    if ((p.buttons & kBoth) != kBoth) both = 0;
+    else if (!both) both = GetTickCount64();
+    else if (both != ~0ull && GetTickCount64() - both > 500) both = ~0ull, ToggleMenu();
     // a controller in use takes over from the keys: its player's own Controls setting comes back, as it does in menus,
     // where the game shows and saves it
     bool pad_used = p.buttons || std::any_of(std::begin(p.analog), std::end(p.analog), [](uint8_t v) { return v > 40; }) ||
                     std::abs(int(p.lx)) > 12000 || std::abs(int(p.ly)) > 12000 || std::abs(int(p.rx)) > 12000 ||
                     std::abs(int(p.ry)) > 12000;
     if (pad_used) g_keys = false;
+    const bool pad_held = p.buttons || std::any_of(std::begin(p.analog), std::end(p.analog), [](uint8_t v) { return v > 40; });
     // the first controller is always there, so the game never asks for one with the keyboard in hand
     p.connected = true;
 
@@ -248,19 +270,40 @@ void KeyboardPad(int port, input::Pad& p) {
     down |= live.bits;
     if (live.lx | live.ly | live.rx | live.ry) p.lx = int16_t(live.lx), p.ly = int16_t(live.ly), p.rx = int16_t(live.rx), p.ry = int16_t(live.ry);
     if (live.dx | live.dy) g_dx += live.dx, g_dy += live.dy, g_keys = true;
-    bool overlay = focused && OverlayOpen();
+    bool overlay = MenuOpen();
     if (focused && !overlay)
         for (const Key& k : kKeys)
             if (GetAsyncKeyState(k.vk) & 0x8000) down |= 1u << (&k - kKeys);
-    Capture(focused && play && !overlay);
+    Capture(focused && play && !overlay, focused && !overlay && (play || GetTickCount64() - g_moved > kPointerRest));
 
     // a key held as a menu closes or opens keeps doing nothing until it is let go: the Enter that chose "Continue" would
     // pause again
     static bool was_play = false;
     static uint32_t stale = 0;
-    if (play != was_play) stale = down, was_play = play;
+    static bool was_overlay = false;
+    if (play != was_play || overlay != was_overlay) stale = down, was_play = play, was_overlay = overlay;
     stale &= down;
     down &= ~stale;
+
+    static bool pad_stale = false;
+    // the port's menu has the controller and the keys; opened in the middle of the game, it pauses it first
+    static uint64_t pause_until = 0;
+    if (overlay) {
+        static uint64_t opened = 0;
+        if (opened != MenuOpen()) opened = MenuOpen(), pause_until = play ? GetTickCount64() + 150 : 0;
+        input::Pad none{};
+        none.connected = true;
+        if (GetTickCount64() < pause_until) none.buttons = kStart;
+        p = none;
+        pad_stale = true;
+        return;
+    }
+    // the button that closed it is not the game's either
+    if (pad_stale) {
+        pad_stale = pad_held;
+        p.buttons = 0;
+        std::fill(std::begin(p.analog), std::end(p.analog), uint8_t(0));
+    }
 
     uint32_t held = 0;
     for (const Key& k : kKeys)

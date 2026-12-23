@@ -65,8 +65,11 @@ Xbox, PlayStation and Switch controllers work (plug in any time, with rumble).
 | Tab | Back | Back |
 
 In menus: arrow keys or W A S D to choose, Enter, Space or left mouse to confirm, Esc, Q or right mouse to go back.
-The game's hints still name the Xbox buttons. Mouse speed and inverting are in RecompLauncher, or `mouse_sensitivity`
-(percent) and `mouse_invert` in `settings.toml`.
+**F10**, or Back and Start held together on a controller, opens the port's own menu: mouse speed, a separate up and down
+speed, inverting, and **Quit to Windows**. Alt+F4 quits too. Save first: the game only keeps what it saved itself.
+
+The game's hints still name the Xbox buttons. The mouse settings are in RecompLauncher as well, or `mouse_sensitivity`
+(percent), `mouse_vertical` (up and down, percent of that) and `mouse_invert` in `settings.toml`.
 
 With a controller, the game's own Settings, Controls, **Type B** (Dual thumbstick movement) makes the left stick step
 sideways and the right one turn, like newer games.

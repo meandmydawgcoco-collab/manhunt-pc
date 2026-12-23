@@ -1,0 +1,47 @@
+diff --git a/runtime/gpu/texture.cpp b/runtime/gpu/texture.cpp
+index 06c3e1e..12fa128 100644
+--- a/runtime/gpu/texture.cpp
++++ b/runtime/gpu/texture.cpp
+@@ -256,6 +256,34 @@ float DepthTexel(uint32_t fmt, const uint8_t* p) {
+     }
+ }
+ 
++// a block's 4x4 indices, each bits wide: the one at x, y becomes the one at mx[x], my[y]
++void StretchIndices(uint8_t* p, uint32_t bits, const uint32_t* mx, const uint32_t* my) {
++    uint64_t v = 0, o = 0, mask = (1u << bits) - 1;
++    std::memcpy(&v, p, bits * 2);
++    for (uint32_t y = 0; y < 4; y++)
++        for (uint32_t x = 0; x < 4; x++) o |= (v >> ((my[y] * 4 + mx[x]) * bits) & mask) << ((y * 4 + x) * bits);
++    std::memcpy(p, &o, bits * 2);
++}
++
++// A compressed image under 4 texels on a side fills the corner of its block, and the console samples just that. The host
++// has no such sizes and gets 4 texels: the corner is stretched over them, or the rest of the block, which the game's
++// encoder left as anything, would show (Manhunt: a clear 2x2 image with yellow beside it, over the player's shirt)
++void StretchSmall(const TextureDesc& d, uint32_t level, uint32_t block, std::vector<uint8_t>& blocks) {
++    auto map = [&](uint32_t size, uint32_t* m) {
++        uint32_t texels = std::max(size >> level, 1u), host = std::max(4u >> level, 1u);
++        for (uint32_t i = 0; i < 4; i++) m[i] = size < 4 ? std::min(i * texels / host, texels - 1) : i;
++    };
++    uint32_t mx[4], my[4];
++    map(d.width, mx);
++    map(d.height, my);
++    for (size_t i = 0; i + block <= blocks.size(); i += block) {
++        uint8_t* p = &blocks[i];
++        if (d.format == 0x0E) StretchIndices(p, 4, mx, my);
++        if (d.format == 0x0F) StretchIndices(p + 2, 3, mx, my);
++        StretchIndices(p + block - 4, 2, mx, my);
++    }
++}
++
+ std::mutex g_dirty_lock;
+ std::unordered_map<uint32_t, uint64_t> g_dirty;
+ std::atomic<uint64_t> g_epoch{1};
+@@ -338,6 +366,7 @@ void DecodeLevel(const TextureDesc& d, uint32_t level, uint32_t face, const uint
+         uint32_t bw = std::max(1u, (w + 3) / 4), bh = std::max(1u, (h + 3) / 4);
+         row_pitch = bw * f.bits;
+         out.assign(src, src + size_t(row_pitch) * bh * z);
++        if (d.width < 4 || d.height < 4) StretchSmall(d, level, f.bits, out);
+         return;
+     }
+     if (f.host == Host::R32F) {

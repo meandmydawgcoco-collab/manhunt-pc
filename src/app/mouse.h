@@ -4,6 +4,7 @@
 // keyboard.cpp: the mouse as the PC version has it
 extern bool g_mouse_invert;           // settings file: mouse_invert
 extern uint32_t g_mouse_sensitivity;  // settings file: mouse_sensitivity, percent
+extern uint32_t g_mouse_vertical;     // settings file: mouse_vertical, percent of it
 
 struct MouseTurn {
     float right, down;  // degrees
