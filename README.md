@@ -31,6 +31,9 @@ Manhunt `.iso`, and press Play.
 Settings are in `settings.toml` beside the exe (display mode, resolution, frame rate cap, VSync, renderer, HDR,
 texture filtering, HD textures). Saves are kept in the `hdd` folder.
 
+The text comes in English, German, French, Spanish and Italian: press **F10** and choose under Language, or use
+RecompLauncher's settings. It changes the next time the game starts.
+
 ## Ultrawide and field of view
 
 Screens wider than 16:9 (21:9, 32:9) are filled: you see more of the level at the sides, not a stretched picture. The

@@ -5,6 +5,8 @@
 #include "../app/mouse.h"
 #include "../app/wide.h"
 
+namespace kernel { extern uint32_t g_console_language; }  // SDK patch 0010, settings file: language
+
 void KeyboardPad(int port, input::Pad& pad);  // src/app/keyboard.cpp
 
 // what the runtime asks of the game; strings must be set, hooks may stay null
@@ -19,7 +21,8 @@ const app::GameInfo app::kGame = {
     .images = {{"default.xbe", "Manhunt"}},  // each recompiled xbe and its exe, for title launches
     .options = {{"mouse_sensitivity", nullptr, &g_mouse_sensitivity}, {"mouse_vertical", nullptr, &g_mouse_vertical},
                 {"mouse_invert", &g_mouse_invert, nullptr},
-                {"ultrawide", &g_ultrawide, nullptr}, {"fov", nullptr, &g_fov}},
+                {"ultrawide", &g_ultrawide, nullptr}, {"fov", nullptr, &g_fov},
+                {"language", nullptr, &kernel::g_console_language}},
     .load = nullptr,                      // reads more from the settings file's toml::table
     .save = nullptr,                      // writes more into it
     .init = nullptr,                      // after the settings load, before the window and boot

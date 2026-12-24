@@ -12,6 +12,8 @@
 
 #include "mouse.h"
 
+namespace kernel { extern uint32_t g_console_language; }  // SDK patch 0010, settings file: language
+
 namespace {
 
 std::atomic<uint64_t> g_open{0};
@@ -20,6 +22,21 @@ void Percent(const char* label, uint32_t& value, int low, int high) {
     int v = int(value);
     if (ImGui::SliderInt(label, &v, low, high, "%d%%", ImGuiSliderFlags_AlwaysClamp)) value = uint32_t(v);
     if (ImGui::IsItemDeactivatedAfterEdit()) app::Save();
+}
+
+// the text on the disc, in the console's numbers
+void Language() {
+    static const uint32_t started = kernel::g_console_language;  // the game reads it once, as it starts
+    static const struct { uint32_t id; const char* name; } kNames[] = {
+        {1, "English"}, {3, "Deutsch"}, {4, "Fran\xC3\xA7" "ais"}, {5, "Espa\xC3\xB1ol"}, {6, "Italiano"}};
+    const char* now = "English";
+    for (auto& n : kNames) if (n.id == kernel::g_console_language) now = n.name;
+    if (ImGui::BeginCombo("Language", now)) {
+        for (auto& n : kNames)
+            if (ImGui::Selectable(n.name, n.id == kernel::g_console_language)) kernel::g_console_language = n.id, app::Save();
+        ImGui::EndCombo();
+    }
+    if (kernel::g_console_language != started) ImGui::TextDisabled("Changes the next time the game starts");
 }
 
 }  // namespace
@@ -59,6 +76,10 @@ void DrawMenu(double) {
     Percent("Up and down", g_mouse_vertical, 25, 200);
     ImGui::PopItemWidth();
     if (ImGui::Checkbox("Invert up and down", &g_mouse_invert)) app::Save();
+    ImGui::SeparatorText("Text");
+    ImGui::PushItemWidth(ImGui::GetFontSize() * 12);
+    Language();
+    ImGui::PopItemWidth();
     ImGui::Separator();
     if (!asked) {
         if (ImGui::Button("Quit to Windows", ImVec2(width, 0))) asked = focus = true;

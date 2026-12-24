@@ -88,6 +88,12 @@ in its place, as it already avoided for DXT textures.
 
 ### `--game` (SDK patch 0002)
 `--game="<image>"` (or `--game "<image>"`) mounts a disc image from anywhere, so RecompLauncher can pass the player's file.
+A program that starts another one quotes the whole argument, `"--game=D:\My Games\x.iso"`, so the line is split with
+`CommandLineToArgvW`. Until v0.1.7 only the first two forms worked, and a path with a space was cut at the space.
+
+### Language (SDK patch 0010)
+The game asks the console for its language (`ExQueryNonVolatileSetting` 7, and the EEPROM image) and opens the matching
+`.gxt` texts. `language` in `settings.toml` is what it is told: 1 English, 3 German, 4 French, 5 Spanish, 6 Italian.
 
 ### Lost letters (SDK patch 0004)
 RenderWare keeps its own pool of vertex buffers (`0x1F1040`): it takes one whose reference bits and lock stamp (header + 8)

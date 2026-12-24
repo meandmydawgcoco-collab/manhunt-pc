@@ -1,22 +1,33 @@
 diff --git a/runtime/app/game_files.cpp b/runtime/app/game_files.cpp
-index a7ddee4..0158fd0 100644
+index a7ddee4..7247104 100644
 --- a/runtime/app/game_files.cpp
 +++ b/runtime/app/game_files.cpp
-@@ -81,6 +81,18 @@ bool FindGame(GameFiles& game) {
+@@ -7,6 +7,7 @@
+ #define NOMINMAX
+ #endif
+ #include <windows.h>
++#include <shellapi.h>
+ 
+ #include <algorithm>
+ #include <cwctype>
+@@ -81,6 +82,21 @@ bool FindGame(GameFiles& game) {
              if (ext == L".iso" && e.is_regular_file(ec)) isos.push_back(e.path());
          }
      std::sort(isos.begin(), isos.end());
-+    // --game="<disc image>" (or --game "<disc image>") on the command line: that image first, wherever it is
-+    if (const wchar_t* g = std::wcsstr(GetCommandLineW(), L"--game")) {
-+        g += 6;
-+        while (*g == L' ' || *g == L'=') g++;
-+        std::wstring path;
-+        if (*g == L'"') {
-+            for (g++; *g && *g != L'"'; g++) path += *g;
-+        } else {
-+            for (; *g && *g != L' '; g++) path += *g;
++    // --game=<disc image> or --game <disc image> on the command line: that image first, wherever it is. Split the way
++    // Windows does it: a program that starts this one quotes the whole argument, "--game=D:\My Games\x.iso"
++    int argc = 0;
++    if (wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc)) {
++        for (int i = 1; i < argc; i++) {
++            if (std::wcsncmp(argv[i], L"--game", 6) || (argv[i][6] && argv[i][6] != L'=')) continue;
++            std::wstring path = argv[i][6] ? argv[i] + 7 : i + 1 < argc ? argv[++i] : L"";
++            // a path nobody quoted comes in pieces: put back together until it is a file
++            while (!path.empty() && !fs::is_regular_file(path, ec) && i + 1 < argc) path += std::wstring(L" ") + argv[++i];
++            if (!path.empty() && fs::is_regular_file(path, ec)) isos.insert(isos.begin(), fs::path(path));
++            else LOGE("--game: no such file");
++            break;
 +        }
-+        if (!path.empty() && fs::is_regular_file(path, ec)) isos.insert(isos.begin(), fs::path(path));
++        LocalFree(argv);
 +    }
  
      // the first copy with this xbe wins, the extracted files before any image; another release is kept to offer
