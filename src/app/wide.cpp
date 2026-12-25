@@ -21,7 +21,9 @@ float FrameShape() {
 
 View WorldViewScale() {
     float fov = std::clamp(g_fov, 60u, 160u) / 100.0f;
-    return {std::max(FrameShape() / kWide, 1.0f) * fov, fov};
+    float shape = FrameShape();
+    // the game's own widescreen view, 0.74 by 0.487, is 1.52 across: on a 16:9 screen everything came out 17% too wide
+    return {shape >= kWide ? shape / (0.74f / 0.486875f) * fov : fov, fov};
 }
 
 bool KeepsShape() { return app::ScreenSpaceNarrowing() > 0; }

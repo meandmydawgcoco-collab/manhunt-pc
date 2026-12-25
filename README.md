@@ -34,7 +34,10 @@ texture filtering, HD textures). Saves are kept in the `hdd` folder.
 The text comes in English, German, French, Spanish and Italian: press **F10** and choose under Language, or use
 RecompLauncher's settings. It changes the next time the game starts.
 
-## Ultrawide and field of view
+## Widescreen, ultrawide and field of view
+
+On a 16:9 screen people and things have their real shape. The Xbox game drew everything about 17% too wide there; the port
+shows a little more at the sides instead. The radar, text, menus and videos keep the 4:3 shape they were made in.
 
 Screens wider than 16:9 (21:9, 32:9) are filled: you see more of the level at the sides, not a stretched picture. The
 radar, health, text and menus keep their shape and stay in the middle, and videos have black bars. It is on by itself;

@@ -1,0 +1,120 @@
+diff --git a/runtime/app/app.h b/runtime/app/app.h
+index a4a75ca..5fa6e9d 100644
+--- a/runtime/app/app.h
++++ b/runtime/app/app.h
+@@ -57,7 +57,7 @@ float RenderScale(uint32_t guest_height);
+ bool Widescreen();
+ // any thread: the shape the frame is shown at, GameInfo::frame_aspect, else the console's 16:9 or 4:3
+ float FrameAspect();
+-// any thread: how much narrower 2D pictures are drawn to keep their shape in a frame wider than 16:9, 0 for not
++// any thread: how much narrower 2D pictures are drawn to keep their shape in a widescreen frame, 0 for not
+ float ScreenSpaceNarrowing();
+ 
+ std::filesystem::path ExeDir();
+diff --git a/runtime/app/settings.cpp b/runtime/app/settings.cpp
+index 035c6f2..85309dd 100644
+--- a/runtime/app/settings.cpp
++++ b/runtime/app/settings.cpp
+@@ -191,7 +191,9 @@ float RenderScale(uint32_t guest_height) {
+     float h = CachedOutput().height * (Get().render_percent / 100.0f);
+     // a frame wider than 16:9 is drawn as much larger, or its sides would show stretched pixels
+     float wider = FrameAspect() / (16.0f / 9.0f);
+-    g_narrowing.store(wider > 1.001f ? 1 / wider : 0.0f, std::memory_order_relaxed);
++    // the 2D pictures and videos are made for 4:3
++    float art = kGame.frame_aspect ? FrameAspect() / (4.0f / 3.0f) : 1.0f;
++    g_narrowing.store(art > 1.001f ? 1 / art : 0.0f, std::memory_order_relaxed);
+     if (wider > 1.001f) h *= wider;
+     return guest_height ? std::max(h / guest_height, 0.1f) : 1.0f;
+ }
+diff --git a/runtime/gpu/d3d11.cpp b/runtime/gpu/d3d11.cpp
+index 061e381..009ae7d 100644
+--- a/runtime/gpu/d3d11.cpp
++++ b/runtime/gpu/d3d11.cpp
+@@ -1030,6 +1030,7 @@ ID3D11ShaderResourceView* D3D11Backend::BindTargetTexture(const State& s, int st
+     bool feedback = &t == draw_rt_;
+     stages.rt[stage] = true;
+     info.flags |= kTexTarget;
++    if (!t.depth && (d.format == 0x07 || d.format == 0x1E)) info.flags |= kTexOpaque;
+     if (!t.depth && LatchCpuWrite(t)) {
+         Surface su;
+         su.header = s.textures[size_t(stage)];
+diff --git a/runtime/gpu/d3d12.cpp b/runtime/gpu/d3d12.cpp
+index 96e61be..8c0290e 100644
+--- a/runtime/gpu/d3d12.cpp
++++ b/runtime/gpu/d3d12.cpp
+@@ -1404,6 +1404,7 @@ ID3D12Resource* D3D12Backend::BindTargetTexture(const State& s, int stage, const
+     bool feedback = &t == draw_rt_;
+     stages.rt[stage] = true;
+     info.flags |= kTexTarget;
++    if (!t.depth && (d.format == 0x07 || d.format == 0x1E)) info.flags |= kTexOpaque;
+     if (!t.depth && LatchCpuWrite(t)) {
+         Surface su;
+         su.header = s.textures[size_t(stage)];
+diff --git a/runtime/gpu/shaders.cpp b/runtime/gpu/shaders.cpp
+index f4255df..8e7b8ec 100644
+--- a/runtime/gpu/shaders.cpp
++++ b/runtime/gpu/shaders.cpp
+@@ -223,7 +223,7 @@ const char* kVsEpilogue = R"(
+     // w 0 is screen space; clamped to 2^-64 its clip coordinates near 1e-20 lose draws on AMD, w 1 draws the same
+     p.w = p.w == 0 ? 1 : magclamp(p.w);
+     precise float4 q;
+-    // zparams.w: a frame wider than 16:9 keeps the shape of 2D pictures, which no dp4 projects, around its middle; what
++    // zparams.w: a widescreen frame keeps the shape of 2D pictures, which no dp4 projects, around its middle; what
+     // reaches a side still does. One that marks a place in the world comes 100 screens to the right and goes back there
+     if (zparams.w > 0 && all(clip_zv == 0) && all(clip_wv == 1)) {
+         if (p.x > 50 * surf.x) p.x -= 100 * surf.x;
+@@ -847,7 +847,7 @@ std::string FixedVertexHlsl(uint16_t regs, bool pretransformed, uint64_t decode,
+         s += "    float4 rhw = " + v(0, "float4(0,0,0,1)") + ";\n";
+         s += "    float w = rhw.w == 0 ? 1 : 1 / rhw.w;\n";
+         s += "    oPos = float4(rhw.xy, rhw.z / surf.z, w);\n";
+-        // zparams.w: a frame wider than 16:9 shows videos in their own shape
++        // zparams.w: a widescreen frame shows videos in their own shape
+         s += "    if (zparams.w > 0) { oPos.x = (oPos.x - surf.x / 2) * zparams.w + surf.x / 2; clip_zv = 2; }\n";
+     } else {
+         s += "    float4 ip = float4(" + v(0, "float4(0,0,0,1)") + ".xyz, 1);\n";
+@@ -959,6 +959,7 @@ std::string PixelHlsl(const PixelKey& k) {
+     if (k.programmable) {
+         for (int i = 0; i < 4; i++) {
+             body += TexFetch(k, i);
++            if (k.tex[i].flags & kTexOpaque) body += F("t%d.a = 1;\n", i);
+             body += Hooks().Fetched(k.tex[i], i);
+         }
+         for (int i = 0; i < 4; i++) {
+@@ -1013,6 +1014,7 @@ std::string PixelHlsl(const PixelKey& k) {
+             else if (t.kind == kTexCube && !(cube = Hooks().Cube(t, i, F("tc%d.xyz", i))).empty()) body += F("float4 t%d = %s;\n", i, cube.c_str());
+             else if (t.kind) body += F("float4 t%d = tex%d.Sample(smp%d, tc%d.xyz);\n", i, i, i, i);
+             else body += F("float4 t%d = float4(1,1,1,1);\n", i);
++            if (t.flags & kTexOpaque) body += F("t%d.a = 1;\n", i);
+             body += Hooks().Fetched(t, i);
+             if ((k.alphakill >> i) & 1) body += F("if (t%d.a == 0) discard;\n", i);
+             const char* dst = f[8] == 5 ? "tmp" : "cur";
+diff --git a/runtime/gpu/shaders.h b/runtime/gpu/shaders.h
+index 956792b..1ce58c3 100644
+--- a/runtime/gpu/shaders.h
++++ b/runtime/gpu/shaders.h
+@@ -14,11 +14,12 @@ struct TexInfo {
+     uint8_t kind = kTexNone;
+     uint8_t rect = 0;    // linear texture, coordinates in texels
+     uint8_t shadow = 0;  // depth texture: 1 D24, 2 D16
+-    uint8_t flags = 0;   // kTexWide, kTexTarget; bits 0 and 1 are a backend extension's
++    uint8_t flags = 0;   // kTexWide, kTexTarget, kTexOpaque; bits 0 and 1 are a backend extension's
+ };
+ enum : uint8_t {
+     kTexWide = 4,    // an upscaled target shrunk by the pass: each tap averaged over console texels
+     kTexTarget = 8,  // a render target, read where the console's pixel offset puts it (DrawConstants::rtshift)
++    kTexOpaque = 16, // a render target read as X8R8G8B8: its alpha is 1, whatever was drawn there
+ };
+ 
+ struct PixelKey {
+diff --git a/runtime/gpu/vulkan.cpp b/runtime/gpu/vulkan.cpp
+index 5fd08a3..46a10a5 100644
+--- a/runtime/gpu/vulkan.cpp
++++ b/runtime/gpu/vulkan.cpp
+@@ -2053,6 +2053,7 @@ VkImageView VulkanBackend::BindTargetTexture(const State& s, int stage, const Te
+     bool feedback = &t == draw_rt_;
+     stages.rt[stage] = true;
+     info.flags |= kTexTarget;
++    if (!t.depth && (d.format == 0x07 || d.format == 0x1E)) info.flags |= kTexOpaque;
+     if (!t.depth && LatchCpuWrite(t)) {
+         Surface su;
+         su.header = s.textures[size_t(stage)];

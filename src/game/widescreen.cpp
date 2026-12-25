@@ -1,7 +1,7 @@
-// Screens wider than 16:9, and the field of view. The world's camera takes its view window each frame at 0x18A6A9: the
+// Widescreen, and the field of view. The world's camera takes its view window each frame at 0x18A6A9: the
 // camera's own width and height (0x400480, 0x400484), plus what the game adds for a widescreen TV (0x4004E8, 0x4004EC:
 // +0.04 and -0.06), over the zoom. The runtime shows the frame at frame_aspect's shape and keeps the 2D pictures in it
-// as they are on a 16:9 screen (SDK patch 0007).
+// in their own 4:3 shape (SDK patch 0007).
 #include "xdk/hle.h"
 
 #include "../app/wide.h"

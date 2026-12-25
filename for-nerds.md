@@ -80,6 +80,15 @@ items (`0x13E8A0` queues it, `0x142780` draws it) and the shadows of characters 
 The shadow picture then had a line on two sides: the XDK moves 2D positions by 0.53125 pixels, which the console rounds to
 0.5 and Direct3D 12 does not, so the first row and column were missed. Patch 0008 pulls exactly that position to 0.
 
+Then only the outline of a shadow was left. The picture is read as X8R8G8B8, whose alpha is 1, but the renderers gave what
+the game had drawn into the target's alpha (0 inside the figure), and the alpha test dropped those pixels. Patch 0011
+makes the alpha of such a target 1, as the texture loader already did for pictures from memory.
+
+### 16:9 (`src/app/wide.cpp`, SDK patch 0011)
+
+The game's widescreen view window is 0.74 x 0.487, 1.52 across, shown on 1.78: 17% too wide. The width added now follows
+the frame's shape at every size, and 2D is narrowed from its own 4:3, not from 16:9.
+
 ### Palettes (`config/fixes.toml`, SDK patch 0006)
 
 The Controls page draws its text with a palette (P8) font. `D3DDevice_SetPalette` (`0x28E470`) had no signature match, so
